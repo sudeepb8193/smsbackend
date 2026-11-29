@@ -68,6 +68,7 @@ export class EffectivePermissionResolverService {
         deletedAt: null,
       },
       include: {
+        organization: true,
         staffLinked: {
           include: {
             staffBranchAssignments: true,
@@ -123,7 +124,7 @@ export class EffectivePermissionResolverService {
     // 3. Union Permissions Across Assigned Active Roles
     const effectiveMap = new Map<string, EffectivePermissionEntry>();
 
-    // Check if user holds Super Admin role (only platform super-admin gets full system bypass)
+    // Check if user holds Super Admin role or is Organization Creator/Owner
     const isSuperAdmin = userRoles.some((ur) => {
       const slug = ur.role?.slug?.toLowerCase();
       const name = ur.role?.name?.toUpperCase();
@@ -134,7 +135,11 @@ export class EffectivePermissionResolverService {
       );
     });
 
-    if (isSuperAdmin) {
+    const isOrgOwner = Boolean(
+      user.organization && user.organization.createdById === user.id,
+    );
+
+    if (isSuperAdmin || isOrgOwner) {
       const allPermissions = await this.prisma.sms_permissions.findMany({
         where: { isLegacy: false },
       });
@@ -147,7 +152,7 @@ export class EffectivePermissionResolverService {
           scope: sms_rolePermissions_scope.all_branches,
           allowedBranchIds: [],
           isAllBranches: true,
-          grantedByRoleNames: ['Super Admin'],
+          grantedByRoleNames: [isSuperAdmin ? 'Super Admin' : 'Owner'],
         });
       }
     } else {
