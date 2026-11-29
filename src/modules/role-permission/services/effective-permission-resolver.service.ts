@@ -135,8 +135,15 @@ export class EffectivePermissionResolverService {
       );
     });
 
+    const isOwnerRoleUser = userRoles.some((ur) => {
+      const slug = ur.role?.slug?.toLowerCase();
+      const name = ur.role?.name?.toUpperCase();
+      return slug === 'owner' || name === 'OWNER';
+    });
+
     const isOrgOwner = Boolean(
-      user.organization && user.organization.createdById === user.id,
+      (user.organization && user.organization.createdById === user.id) ||
+      isOwnerRoleUser,
     );
 
     if (isSuperAdmin || isOrgOwner) {
