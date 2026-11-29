@@ -924,6 +924,72 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
     description: 'Authorize online requests and VIP appointment bookings',
   },
 
+  // Module 10: Service Categories
+  {
+    moduleCode: 'service_categories',
+    moduleLabel: 'Service Category Management',
+    action: sms_permissions_action.view,
+    permissionKey: 'service_categories.view',
+    label: 'View Service Categories',
+    description: 'View service taxonomy hierarchy, branch visibility, and portal appearance',
+  },
+  {
+    moduleCode: 'service_categories',
+    moduleLabel: 'Service Category Management',
+    action: sms_permissions_action.create,
+    permissionKey: 'service_categories.create',
+    label: 'Create Service Category',
+    description: 'Create top-level categories and subcategories in the salon taxonomy',
+  },
+  {
+    moduleCode: 'service_categories',
+    moduleLabel: 'Service Category Management',
+    action: sms_permissions_action.update,
+    permissionKey: 'service_categories.update',
+    label: 'Update Service Category',
+    description: 'Update category names, slugs, descriptions, icons, and display orders',
+  },
+  {
+    moduleCode: 'service_categories',
+    moduleLabel: 'Service Category Management',
+    action: sms_permissions_action.update,
+    permissionKey: 'service_categories.deactivate',
+    label: 'Deactivate Service Category',
+    description: 'Activate or deactivate categories and cascade portal visibility',
+  },
+  {
+    moduleCode: 'service_categories',
+    moduleLabel: 'Service Category Management',
+    action: sms_permissions_action.delete,
+    permissionKey: 'service_categories.delete',
+    label: 'Delete Service Category',
+    description: 'Delete empty service categories with no attached services',
+  },
+  {
+    moduleCode: 'service_categories',
+    moduleLabel: 'Service Category Management',
+    action: sms_permissions_action.manage,
+    permissionKey: 'service_categories.reorder',
+    label: 'Reorder Service Categories',
+    description: 'Update global merchandising display order sequence across taxonomy',
+  },
+  {
+    moduleCode: 'service_categories',
+    moduleLabel: 'Service Category Management',
+    action: sms_permissions_action.manage,
+    permissionKey: 'service_categories.branch_settings',
+    label: 'Manage Branch Category Availability',
+    description: 'Configure branch-specific visibility overrides and localized category ordering',
+  },
+  {
+    moduleCode: 'service_categories',
+    moduleLabel: 'Service Category Management',
+    action: sms_permissions_action.manage,
+    permissionKey: 'service_categories.media',
+    label: 'Manage Category Media',
+    description: 'Upload, manage alt-text, and delete category thumbnails, banners, and icons',
+  },
+
   // Module: Services & Menu
   {
     moduleCode: 'services',

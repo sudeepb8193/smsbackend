@@ -207,7 +207,7 @@ export const GLOBAL_MATRIX_MODULES: ModuleMatrixDefinition[] = [
     moduleCode: 'service-category',
     moduleLabel: 'Service Category Management',
     description: 'Service taxonomy, hierarchy, and department classification',
-    accessMatrix: { SA: 'F', BM: 'V', FD: null, ST: null, IM: null, AC: null, MK: 'V', CU: null },
+    accessMatrix: { SA: 'F', BM: 'M', FD: null, ST: null, IM: null, AC: null, MK: 'V', CU: null },
   },
   {
     number: 11,

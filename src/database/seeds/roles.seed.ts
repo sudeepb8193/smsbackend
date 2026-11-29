@@ -103,6 +103,15 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'staff_leave.reject',
       'staff_leave.export',
       'staff_leave.print',
+      // Module 10: Service Category Management
+      'service_categories.view',
+      'service_categories.create',
+      'service_categories.update',
+      'service_categories.deactivate',
+      'service_categories.delete',
+      'service_categories.reorder',
+      'service_categories.branch_settings',
+      'service_categories.media',
       'appointments.view',
       'appointments.create',
       'appointments.edit',
@@ -278,6 +287,8 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       // Module 06: Staff specialty/designation and verified skills visibility for promotions
       'staff_designation.view',
       'staff_skill_rating.view',
+      // Module 10: Service Category Management (View Access)
+      'service_categories.view',
       'reports.view',
       'reports.export',
     ],
