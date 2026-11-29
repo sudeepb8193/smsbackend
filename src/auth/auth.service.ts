@@ -215,13 +215,75 @@ export class AuthService {
       });
     }
 
-    const userRoles = user.userRolesAssignedToMe || [];
+    let userRoles = user.userRolesAssignedToMe || [];
+
+    // Check if the user is the creator / registered owner of the organization
+    const isOrgCreator = Boolean(
+      user.organization && user.organization.createdById === user.id,
+    );
+
+    // Self-healing: If user created the organization but lacks an active Owner role assignment,
+    // auto-assign them to the organization's or system's Owner role
+    if (isOrgCreator) {
+      const hasOwnerRole = userRoles.some(
+        (ur) =>
+          (ur.role?.slug?.toLowerCase() === 'owner' ||
+            ur.role?.name?.toUpperCase() === 'OWNER') &&
+          ur.role?.status === 'active' &&
+          !ur.role?.deletedAt,
+      );
+
+      if (!hasOwnerRole && user.organizationId) {
+        let ownerRole = await this.prisma.sms_roles.findFirst({
+          where: {
+            organizationId: user.organizationId,
+            slug: 'owner',
+            deletedAt: null,
+          },
+        });
+
+        if (!ownerRole) {
+          ownerRole = await this.prisma.sms_roles.findFirst({
+            where: {
+              organizationId: null,
+              slug: 'owner',
+              deletedAt: null,
+            },
+          });
+        }
+
+        if (ownerRole) {
+          const newAssignment = await this.prisma.sms_userRoles.upsert({
+            where: {
+              userId_roleId: {
+                userId: user.id,
+                roleId: ownerRole.id,
+              },
+            },
+            update: { isPrimary: true, removedAt: null },
+            create: {
+              userId: user.id,
+              roleId: ownerRole.id,
+              isPrimary: true,
+              assignedAt: new Date(),
+            },
+            include: { role: true },
+          });
+
+          userRoles = [
+            newAssignment,
+            ...userRoles.filter((ur) => ur.roleId !== ownerRole.id),
+          ];
+        }
+      }
+    }
+
     const primaryAssigned =
       userRoles.find((ur) => ur.isPrimary) ||
       userRoles[0];
 
-    const roleName = primaryAssigned?.role?.name || 'Staff';
-    const roleSlug = primaryAssigned?.role?.slug || 'staff';
+    const roleName = primaryAssigned?.role?.name || (isOrgCreator ? 'Owner' : 'Staff');
+    const roleSlug = primaryAssigned?.role?.slug || (isOrgCreator ? 'owner' : 'staff');
 
     // Resolve effective permissions
     let permissions: string[] = [];
@@ -239,8 +301,13 @@ export class AuthService {
 
     const isSuperAdmin =
       roleSlugs.includes('super-admin') ||
-      allRoleNames.some((n) => n.toUpperCase() === 'SUPER ADMIN' || n.toUpperCase() === 'SUPER_ADMIN');
+      allRoleNames.some(
+        (n) =>
+          n.toUpperCase() === 'SUPER ADMIN' ||
+          n.toUpperCase() === 'SUPER_ADMIN',
+      );
     const isOwner =
+      isOrgCreator ||
       roleSlugs.includes('owner') ||
       allRoleNames.some((n) => n.toUpperCase() === 'OWNER');
 
@@ -276,6 +343,9 @@ export class AuthService {
       displayName: user.displayName,
       email: user.email,
       organizationId: user.organizationId,
+      organizationName: user.organization?.name || null,
+      organizationLogo: user.organization?.logoUrl || null,
+      businessType: user.organization?.businessType || null,
       organization: user.organization
         ? {
             id: user.organization.id,
