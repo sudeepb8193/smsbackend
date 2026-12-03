@@ -34,5 +34,7 @@ model sms_services {
 
   @@unique([organizationId, slug])
   @@index([categoryId, status])
+  @@index([organizationId, status])
+  @@index([organizationId, deletedAt])
   @@map("sms_services")
 }
