@@ -19,6 +19,7 @@ import { StaffSchedulingModule } from './modules/staff-scheduling/staff-scheduli
 import { StaffAttendanceModule } from './modules/staff-attendance/staff-attendance.module';
 import { StaffLeaveModule } from './modules/staff-leave/staff-leave.module';
 import { ServiceCategoryModule } from './modules/service-category/service-category.module';
+import { ServicesModule } from './modules/services/services.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { ServiceCategoryModule } from './modules/service-category/service-catego
     StaffAttendanceModule,
     StaffLeaveModule,
     ServiceCategoryModule,
+    ServicesModule,
     RolePermissionModule,
     PlatformSettingsModule,
     BookingChannelModule,
