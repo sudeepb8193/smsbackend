@@ -1,0 +1,20 @@
+model sms_customerAccountLinkChallenges {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String            @db.Uuid
+  organization   sms_organizations @relation(fields: [organizationId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  customerId     String            @db.Uuid
+  customer       sms_customers     @relation(fields: [customerId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  userId         String            @db.Uuid
+  user           sms_users         @relation("CustomerLinkChallengeUser", fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  channel        String            @db.VarChar(20)
+  tokenHash      String            @db.VarChar(64)
+  attemptCount   Int               @default(0) @db.SmallInt
+  maxAttempts    Int               @default(5) @db.SmallInt
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  createdAt      DateTime          @default(now())
+
+  @@index([organizationId, userId, customerId, consumedAt])
+  @@index([tokenHash])
+  @@map("sms_customerAccountLinkChallenges")
+}

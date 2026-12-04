@@ -29,6 +29,7 @@ model sms_services {
   serviceRequiredProducts       sms_serviceRequiredProducts[]
   serviceRequiredResources      sms_serviceRequiredResources[]
   servicePackageItems           sms_servicePackageItems[]
+  customerPackagePurchaseItems  sms_customerPackagePurchaseItems[]
   customerPackageUsageLogs      sms_customerPackageUsageLogs[]
   addonServiceMappings          sms_addonServiceMappings[]
 

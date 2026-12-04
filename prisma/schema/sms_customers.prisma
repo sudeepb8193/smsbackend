@@ -16,8 +16,10 @@ model sms_customers {
   registeredBranchId String?   @db.Uuid
   registeredBranch   sms_branches? @relation(fields: [registeredBranchId], references: [id])
   status             sms_customers_status @default(active)
+  userId             String?   @db.Uuid
+  user               sms_users? @relation("CustomerUserAccount", fields: [userId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   createdById        String?   @db.Uuid
-  createdBy          sms_users? @relation(fields: [createdById], references: [id])
+  createdBy          sms_users? @relation("CustomerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull, onUpdate: Cascade)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
   deletedAt          DateTime?
@@ -27,9 +29,11 @@ model sms_customers {
   customerNotes            sms_customerNotes[]
   customerTags             sms_customerTags[]
   customerPackagePurchases sms_customerPackagePurchases[]
+  customerAccountLinkChallenges sms_customerAccountLinkChallenges[]
   mergesAsSurvivor         sms_customerMergeLogs[] @relation("MergeSurvivor")
   mergesAsMerged           sms_customerMergeLogs?  @relation("MergedAway")
 
+  @@unique([organizationId, userId])
   @@index([organizationId, phoneNumber])
   @@index([organizationId, email])
   @@map("sms_customers")

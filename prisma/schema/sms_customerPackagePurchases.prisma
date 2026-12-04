@@ -1,21 +1,43 @@
 model sms_customerPackagePurchases {
-  id                 String    @id @default(uuid()) @db.Uuid
-  customerId String @db.Uuid
-  customer          sms_customers @relation(fields: [customerId], references: [id])
-  packageId String @db.Uuid
-  package           sms_servicePackages @relation(fields: [packageId], references: [id])
-  branchId String @db.Uuid
-  branch            sms_branches @relation(fields: [branchId], references: [id])
-  invoiceId String? @db.Uuid  // FK -> sms_invoices.id (Module 28, not yet modeled)
-  pricePaidAmount   Decimal  @db.Decimal(10, 2)
-  purchaseDate      DateTime @db.Date
-  expiryDate        DateTime @db.Date
-  status            sms_customerPackagePurchases_status @default(active)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  id                   String                              @id @default(uuid()) @db.Uuid
+  organizationId       String                              @db.Uuid
+  organization         sms_organizations                   @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  customerId           String                              @db.Uuid
+  customer             sms_customers                       @relation(fields: [customerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  packageId            String                              @db.Uuid
+  package              sms_servicePackages                 @relation(fields: [packageId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  branchId             String                              @db.Uuid
+  branch               sms_branches                        @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  invoiceId            String?                             @db.Uuid // Pending Module 28 (no FK yet)
+  packageNameSnapshot  String                              @db.VarChar(150)
+  packageSlugSnapshot  String                              @db.VarChar(160)
+  catalogPriceSnapshot Decimal                             @db.Decimal(10, 2)
+  pricePaidAmount      Decimal                             @db.Decimal(10, 2)
+  usageLimitType       sms_servicePackages_usageLimitType
+  validityTypeSnapshot sms_servicePackages_validityType    @default(days_from_purchase)
+  validityDaysSnapshot Int?                                @db.SmallInt
+  purchaseDate         DateTime                            @db.Date
+  expiryDate           DateTime                            @db.Date
+  status               sms_customerPackagePurchases_status @default(active)
+  idempotencyKey       String                              @db.VarChar(120)
+  recordedById         String?                             @db.Uuid
+  recordedBy           sms_users?                          @relation("PackagePurchaseRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  cancelledAt          DateTime?
+  cancelledById        String?                             @db.Uuid
+  cancelledBy          sms_users?                          @relation("PackagePurchaseCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  cancellationReason   String?                             @db.VarChar(255)
+  createdAt            DateTime                            @default(now())
+  updatedAt            DateTime                            @updatedAt
 
+  purchaseItems            sms_customerPackagePurchaseItems[]
   customerPackageUsageLogs sms_customerPackageUsageLogs[]
 
+  @@unique([id, organizationId])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, customerId, status])
+  @@index([organizationId, packageId, status])
+  @@index([organizationId, branchId, purchaseDate])
+  @@index([organizationId, status, expiryDate])
   @@index([customerId, status])
   @@index([expiryDate])
   @@map("sms_customerPackagePurchases")

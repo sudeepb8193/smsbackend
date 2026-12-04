@@ -1,17 +1,32 @@
 model sms_customerPackageUsageLogs {
-  id                 String    @id @default(uuid()) @db.Uuid
-  packagePurchaseId String @db.Uuid
-  packagePurchase       sms_customerPackagePurchases @relation(fields: [packagePurchaseId], references: [id])
-  serviceId String @db.Uuid
-  service               sms_services @relation(fields: [serviceId], references: [id])
-  appointmentId String? @db.Uuid   // FK -> sms_appointments.id (Module 18, not yet modeled)
-  quantityUsed          Int       @default(1) @db.SmallInt
-  isReversed            Boolean   @default(false)
-  reversedAt            DateTime?
-  recordedById String @db.Uuid
-  recordedBy            sms_users @relation(fields: [recordedById], references: [id])
-  usedAt                DateTime  @default(now())
+  id                String                           @id @default(uuid()) @db.Uuid
+  organizationId    String                           @db.Uuid
+  organization      sms_organizations                @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  packagePurchaseId String                           @db.Uuid
+  packagePurchase   sms_customerPackagePurchases     @relation(fields: [packagePurchaseId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  purchaseItemId    String                           @db.Uuid
+  purchaseItem      sms_customerPackagePurchaseItems @relation(fields: [purchaseItemId, organizationId, packagePurchaseId, serviceId], references: [id, organizationId, packagePurchaseId, serviceId], onDelete: Restrict, onUpdate: Cascade)
+  serviceId         String                           @db.Uuid
+  service           sms_services                     @relation(fields: [serviceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  branchId          String                           @db.Uuid
+  branch            sms_branches                     @relation(fields: [branchId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  appointmentId     String?                          @db.Uuid // Pending Module 18 (no FK yet)
+  staffId           String?                          @db.Uuid
+  staff             sms_staff?                       @relation(fields: [staffId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  quantityUsed      Int                              @default(1) @db.SmallInt
+  isReversed        Boolean                          @default(false)
+  reversedAt        DateTime?
+  reversedById      String?                          @db.Uuid
+  reversedBy        sms_users?                       @relation("PackageUsageReversedBy", fields: [reversedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  reversalReason    String?                          @db.VarChar(255)
+  idempotencyKey    String                           @db.VarChar(120)
+  recordedById      String                           @db.Uuid
+  recordedBy        sms_users                        @relation("PackageUsageRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  usedAt            DateTime                         @default(now())
 
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, packagePurchaseId, serviceId, isReversed])
+  @@index([organizationId, branchId, usedAt])
   @@index([packagePurchaseId, serviceId])
   @@index([appointmentId])
   @@map("sms_customerPackageUsageLogs")

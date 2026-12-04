@@ -128,6 +128,14 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'services.commission',
       'services.required_products',
       'services.required_resources',
+      // Module 12: Service Package Management (Branch Manager: view org catalog + own_branch ops)
+      'service_packages.view',
+      'service_packages.branch_availability',
+      'service_packages.sell',
+      'service_packages.purchase_history',
+      'service_packages.redeem',
+      'service_packages.reverse_redemption',
+      'service_packages.redeem_eligibility',
       'inventory.view',
       'inventory.create',
       'inventory.edit',
@@ -160,6 +168,12 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'customers.create',
       'customers.edit',
       'services.view',
+      // Module 12: Service Package Management (Front Desk)
+      'service_packages.view',
+      'service_packages.sell',
+      'service_packages.purchase_history',
+      'service_packages.redeem',
+      'service_packages.redeem_eligibility',
       'billing.view',
       'billing.create',
       'billing.print',
@@ -196,6 +210,8 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'appointments.view',
       'customers.view',
       'services.view',
+      // Module 12: Service Package Management (Service Staff eligibility check only)
+      'service_packages.redeem_eligibility',
       // Module 05: Self-service employee profile, contacts, emergency, employment, skills, and documents
       'staff.view',
       'staff_contact.view',
@@ -281,6 +297,9 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'reports.export',
       'reports.print',
       'audit.view',
+      // Module 12: Service Package Management (Accountant read-only visibility)
+      'service_packages.view',
+      'service_packages.purchase_history',
     ],
   },
   {
@@ -299,6 +318,8 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'staff_skill_rating.view',
       // Module 10: Service Category Management (View Access)
       'service_categories.view',
+      // Module 12: Service Package Management (Marketing Manager view-only)
+      'service_packages.view',
       'reports.view',
       'reports.export',
     ],
@@ -313,6 +334,8 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'appointments.view',
       'appointments.create',
       'services.view',
+      // Module 12: Customer portal self-service view ONLY
+      'service_packages.customer_view',
     ],
   },
 ];
@@ -371,6 +394,22 @@ export async function seedOrganizationSystemRoles(
       }
     }
 
+    // Reconcile Module 12 (service_packages / service-package) role permissions cleanly
+    const module12PermIds = allPermissions
+      .filter((p) => p.moduleCode === 'service_packages' || p.moduleCode === 'service-package')
+      .map((p) => p.id);
+
+    if (module12PermIds.length > 0) {
+      await prisma.sms_rolePermissions.deleteMany({
+        where: {
+          roleId: role.id,
+          permissionId: {
+            in: module12PermIds.filter((id) => !targetPermissionIds.includes(id)),
+          },
+        },
+      });
+    }
+
     // Assign role permissions idempotently
     for (const permissionId of targetPermissionIds) {
       const existing = await prisma.sms_rolePermissions.findUnique({
@@ -391,7 +430,38 @@ export async function seedOrganizationSystemRoles(
           },
         });
         permissionsAssigned++;
+      } else if (
+        module12PermIds.includes(permissionId) &&
+        existing.scope !== roleDef.defaultScope
+      ) {
+        await prisma.sms_rolePermissions.update({
+          where: { id: existing.id },
+          data: { scope: roleDef.defaultScope },
+        });
       }
+    }
+  }
+
+  // Ensure platform Super Admin role does not retain tenant Module 12 permissions
+  const superAdminRole = await prisma.sms_roles.findFirst({
+    where: {
+      organizationId,
+      slug: 'super-admin',
+      deletedAt: null,
+    },
+    select: { id: true },
+  });
+  if (superAdminRole) {
+    const module12PermIds = allPermissions
+      .filter((p) => p.moduleCode === 'service_packages' || p.moduleCode === 'service-package')
+      .map((p) => p.id);
+    if (module12PermIds.length > 0) {
+      await prisma.sms_rolePermissions.deleteMany({
+        where: {
+          roleId: superAdminRole.id,
+          permissionId: { in: module12PermIds },
+        },
+      });
     }
   }
 
