@@ -64,16 +64,21 @@ model sms_users {
   serviceMediaUploaded       sms_serviceMedia[]
   serviceBranchPricingCreated sms_serviceBranchPricing[]
   serviceBranchAvailabilityCreated sms_serviceBranchAvailability[]
-  servicePackagesCreated     sms_servicePackages[]
+  servicePackagesCreated     sms_servicePackages[]      @relation("PackageCreatedBy")
   addonsCreated              sms_addons[]
   resourcesCreated           sms_resources[]
   resourceBlockedTimeCreated sms_resourceBlockedTime[]
   resourceMaintenanceLogsCreated sms_resourceMaintenanceLogs[]
-  customersCreated           sms_customers[]
+  customersCreated           sms_customers[]            @relation("CustomerCreatedBy")
+  customerProfiles           sms_customers[]            @relation("CustomerUserAccount")
+  customerAccountLinkChallenges sms_customerAccountLinkChallenges[] @relation("CustomerLinkChallengeUser")
   customerNotesCreated       sms_customerNotes[]
   customerTagsAdded          sms_customerTags[]
   customerMergesPerformed    sms_customerMergeLogs[]
-  packageUsageLogsRecorded   sms_customerPackageUsageLogs[]
+  packagePurchasesRecorded   sms_customerPackagePurchases[] @relation("PackagePurchaseRecordedBy")
+  packagePurchasesCancelled  sms_customerPackagePurchases[] @relation("PackagePurchaseCancelledBy")
+  packageUsageLogsRecorded   sms_customerPackageUsageLogs[] @relation("PackageUsageRecordedBy")
+  packageUsageLogsReversed   sms_customerPackageUsageLogs[] @relation("PackageUsageReversedBy")
   userPasswordResets         sms_userPasswordResets[]
   platformSettingsUpdated    sms_platformSettings[]     @relation("PlatformSettingsUpdatedBy")
 

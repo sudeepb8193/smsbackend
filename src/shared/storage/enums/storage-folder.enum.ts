@@ -5,6 +5,7 @@ export enum StorageFolder {
   STAFF = 'staff',
   CUSTOMERS = 'customers',
   SERVICES = 'services',
+  SERVICE_PACKAGES = 'service-packages',
   PRODUCTS = 'products',
   PORTFOLIO = 'portfolio',
   DOCUMENTS = 'documents',

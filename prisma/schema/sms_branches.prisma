@@ -43,6 +43,7 @@ model sms_branches {
   resourceBlockedTime        sms_resourceBlockedTime[]
   customers                  sms_customers[]
   customerPackagePurchases   sms_customerPackagePurchases[]
+  customerPackageUsageLogs   sms_customerPackageUsageLogs[]
   customerPreferencesBranch  sms_customerPreferences[]
 
   @@index([organizationId])

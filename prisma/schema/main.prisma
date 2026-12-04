@@ -353,6 +353,10 @@ enum sms_serviceRequiredResources_requirementLevel {
 }
 
 // ---- Module 12: Packages ----
+enum sms_servicePackages_validityType {
+  days_from_purchase
+  fixed_date
+}
 enum sms_servicePackages_usageLimitType {
   fixed_count
   unlimited_within_validity

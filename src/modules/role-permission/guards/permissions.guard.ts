@@ -61,7 +61,7 @@ export class PermissionsGuard implements CanActivate {
       request.params?.branchId ||
       request.query?.branchId ||
       request.body?.branchId ||
-      (request.params?.id && (request.baseUrl?.includes('branch') || request.originalUrl?.includes('branch'))
+      (request.params?.id && /^\/(?:sms\/)?branches?\/[^/]+/i.test(request.originalUrl || '')
         ? request.params?.id
         : undefined);
 

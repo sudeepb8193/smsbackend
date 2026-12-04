@@ -20,7 +20,7 @@ import * as path from 'path';
 export type MatrixAccessLevel = 'F' | 'M' | 'E' | 'V' | 'O' | null;
 
 export interface RolePersonaDefinition {
-  code: 'SA' | 'BM' | 'FD' | 'ST' | 'IM' | 'AC' | 'MK' | 'CU';
+  code: 'SA' | 'OW' | 'BM' | 'FD' | 'ST' | 'IM' | 'AC' | 'MK' | 'CU';
   name: string;
   slug: string;
   description: string;
@@ -33,11 +33,12 @@ export interface ModuleMatrixDefinition {
   moduleCode: string;
   moduleLabel: string;
   description: string;
-  accessMatrix: Record<RolePersonaDefinition['code'], MatrixAccessLevel>;
+  accessMatrix: Partial<Record<RolePersonaDefinition['code'], MatrixAccessLevel>> &
+    Record<'SA' | 'BM' | 'FD' | 'ST' | 'IM' | 'AC' | 'MK' | 'CU', MatrixAccessLevel>;
 }
 
 /**
- * 8 System Roles & Personas defined in Image 1
+ * 9 System Roles & Personas (Platform Super Admin + 8 Salon Tenant Roles)
  */
 export const GLOBAL_MATRIX_ROLES: RolePersonaDefinition[] = [
   {
@@ -45,15 +46,15 @@ export const GLOBAL_MATRIX_ROLES: RolePersonaDefinition[] = [
     name: 'Super Admin',
     slug: 'super-admin',
     description:
-      'Platform Super Administrator with complete unrestricted authority across organizations and all platform modules.',
+      'Platform Super Administrator managing platform infrastructure and tenant onboarding; excluded from daily tenant service package operations.',
     defaultScope: sms_rolePermissions_scope.all_branches,
   },
   {
-    code: 'SA',
+    code: 'OW',
     name: 'Owner',
     slug: 'owner',
     description:
-      'Owns the entire platform across all branches. Configures organization settings, roles, integrations and has final approval authority on refunds, expenses and payroll.',
+      'Owns the salon organization across all branches. Configures organization settings, roles, packages, integrations and has final approval authority on cancellations, refunds, expenses and payroll.',
     defaultScope: sms_rolePermissions_scope.all_branches,
   },
   {
@@ -223,7 +224,7 @@ export const GLOBAL_MATRIX_MODULES: ModuleMatrixDefinition[] = [
     moduleCode: 'service-package',
     moduleLabel: 'Service Package Management',
     description: 'Bundled treatments, combo sessions, and seasonal packages',
-    accessMatrix: { SA: 'F', BM: 'M', FD: 'V', ST: null, IM: null, AC: null, MK: 'M', CU: 'O' },
+    accessMatrix: { SA: null, OW: 'F', BM: 'V', FD: 'V', ST: null, IM: null, AC: 'V', MK: 'V', CU: null },
   },
   {
     number: 13,
@@ -790,7 +791,12 @@ export async function seedOrganizationGlobalMatrixRoles(
     const targetPermissionIds: string[] = [];
 
     for (const mod of GLOBAL_MATRIX_MODULES) {
-      const accessLevel = mod.accessMatrix[roleDef.code];
+      const accessLevel =
+        mod.accessMatrix[roleDef.code] !== undefined
+          ? mod.accessMatrix[roleDef.code]!
+          : roleDef.code === 'OW'
+            ? mod.accessMatrix.SA
+            : null;
       const allowedActions = getActionsForAccessLevel(accessLevel);
 
       for (const action of allowedActions) {

@@ -1,0 +1,24 @@
+model sms_customerPackagePurchaseItems {
+  id                          String                       @id @default(uuid()) @db.Uuid
+  organizationId              String                       @db.Uuid
+  organization                sms_organizations            @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  packagePurchaseId           String                       @db.Uuid
+  packagePurchase             sms_customerPackagePurchases @relation(fields: [packagePurchaseId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  serviceId                   String                       @db.Uuid
+  service                     sms_services                 @relation(fields: [serviceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  serviceNameSnapshot         String                       @db.VarChar(150)
+  serviceSlugSnapshot         String                       @db.VarChar(160)
+  serviceCategoryNameSnapshot String?                      @db.VarChar(80)
+  serviceDurationSnapshot     Int?                         @db.SmallInt
+  quantityIncluded            Int?                         @db.SmallInt
+  servicePriceSnapshot        Decimal                      @db.Decimal(10, 2)
+  createdAt                   DateTime                     @default(now())
+
+  usageLogs sms_customerPackageUsageLogs[]
+
+  @@unique([packagePurchaseId, serviceId])
+  @@unique([id, organizationId, packagePurchaseId, serviceId])
+  @@index([organizationId, packagePurchaseId])
+  @@index([organizationId, serviceId])
+  @@map("sms_customerPackagePurchaseItems")
+}

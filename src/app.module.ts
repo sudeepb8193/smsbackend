@@ -20,6 +20,7 @@ import { StaffAttendanceModule } from './modules/staff-attendance/staff-attendan
 import { StaffLeaveModule } from './modules/staff-leave/staff-leave.module';
 import { ServiceCategoryModule } from './modules/service-category/service-category.module';
 import { ServicesModule } from './modules/services/services.module';
+import { ServicePackagesModule } from './modules/service-packages/service-packages.module';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { ServicesModule } from './modules/services/services.module';
     StaffLeaveModule,
     ServiceCategoryModule,
     ServicesModule,
+    ServicePackagesModule,
     RolePermissionModule,
     PlatformSettingsModule,
     BookingChannelModule,

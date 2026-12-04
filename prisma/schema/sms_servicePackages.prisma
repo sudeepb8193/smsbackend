@@ -1,26 +1,31 @@
 model sms_servicePackages {
-  id                 String    @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  organization          sms_organizations @relation(fields: [organizationId], references: [id])
-  name                  String   @db.VarChar(150)
-  slug                  String   @db.VarChar(160)
-  description           String?  @db.Text
-  imageUrl              String?  @db.VarChar(500)
-  packagePriceAmount    Decimal  @db.Decimal(10, 2)
-  validityDays          Int      @default(90) @db.SmallInt
-  usageLimitType        sms_servicePackages_usageLimitType @default(fixed_count)
-  status                sms_activeInactive @default(active)
-  createdById String? @db.Uuid
-  createdBy             sms_users? @relation(fields: [createdById], references: [id])
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
-  deletedAt             DateTime?
+  id                 String                             @id @default(uuid()) @db.Uuid
+  organizationId     String                             @db.Uuid
+  organization       sms_organizations                  @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  name               String                             @db.VarChar(150)
+  slug               String                             @db.VarChar(160)
+  description        String?                            @db.Text
+  imageUrl           String?                            @db.VarChar(500)
+  packagePriceAmount Decimal                            @db.Decimal(10, 2)
+  validityType       sms_servicePackages_validityType   @default(days_from_purchase)
+  validityDays       Int                                @default(90) @db.SmallInt
+  fixedExpiryDate    DateTime?                          @db.Date
+  usageLimitType     sms_servicePackages_usageLimitType @default(fixed_count)
+  status             sms_activeInactive                 @default(active)
+  createdById        String?                            @db.Uuid
+  createdBy          sms_users?                         @relation("PackageCreatedBy", fields: [createdById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt          DateTime                           @default(now())
+  updatedAt          DateTime                           @updatedAt
+  deletedAt          DateTime?
 
-  servicePackageItems               sms_servicePackageItems[]
-  servicePackageBranchAvailability  sms_servicePackageBranchAvailability[]
-  customerPackagePurchases          sms_customerPackagePurchases[]
+  servicePackageItems              sms_servicePackageItems[]
+  servicePackageBranchAvailability sms_servicePackageBranchAvailability[]
+  customerPackagePurchases         sms_customerPackagePurchases[]
 
+  @@unique([id, organizationId])
   @@unique([organizationId, slug])
+  @@index([organizationId, status, deletedAt])
+  @@index([organizationId, deletedAt, createdAt])
   @@index([status])
   @@map("sms_servicePackages")
 }
