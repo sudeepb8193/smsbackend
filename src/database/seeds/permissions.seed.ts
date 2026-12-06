@@ -1567,6 +1567,56 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
     label: 'Customer Portal Package View',
     description: 'View own authenticated customer package balances and redemption history via portal endpoints',
   },
+
+  // Module 13: Add-on Management
+  {
+    moduleCode: 'addons',
+    moduleLabel: 'Add-on Management',
+    action: sms_permissions_action.view,
+    permissionKey: 'addons.view',
+    label: 'View Add-ons',
+    description: 'View organization add-on catalog, service mappings, branch availability, and eligible add-ons for booking/checkout',
+  },
+  {
+    moduleCode: 'addons',
+    moduleLabel: 'Add-on Management',
+    action: sms_permissions_action.create,
+    permissionKey: 'addons.create',
+    label: 'Create Add-ons',
+    description: 'Create organization-level Service Add-ons and Product Add-ons',
+  },
+  {
+    moduleCode: 'addons',
+    moduleLabel: 'Add-on Management',
+    action: sms_permissions_action.update,
+    permissionKey: 'addons.edit',
+    label: 'Edit Add-ons & Service Mappings',
+    description: 'Modify organization-level add-on definitions, statuses, and compatible service mappings',
+  },
+  {
+    moduleCode: 'addons',
+    moduleLabel: 'Add-on Management',
+    action: sms_permissions_action.delete,
+    permissionKey: 'addons.delete',
+    label: 'Delete Add-ons',
+    description: 'Soft-delete unreferenced organization add-ons',
+  },
+  {
+    moduleCode: 'addons',
+    moduleLabel: 'Add-on Management',
+    action: sms_permissions_action.manage,
+    permissionKey: 'addons.branch_availability',
+    label: 'Manage Add-on Branch Availability',
+    description: 'Configure branch-level add-on availability overrides and product stock synchronization',
+  },
+  {
+    moduleCode: 'addons',
+    moduleLabel: 'Add-on Management',
+    action: sms_permissions_action.update,
+    permissionKey: 'addons.commission',
+    label: 'Manage Add-on Commission',
+    description: 'Configure independent add-on commission eligibility, payout type, value, and effective dates',
+  },
 ];
 
 /**

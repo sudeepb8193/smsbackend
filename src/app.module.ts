@@ -21,6 +21,7 @@ import { StaffLeaveModule } from './modules/staff-leave/staff-leave.module';
 import { ServiceCategoryModule } from './modules/service-category/service-category.module';
 import { ServicesModule } from './modules/services/services.module';
 import { ServicePackagesModule } from './modules/service-packages/service-packages.module';
+import { AddonsModule } from './modules/addons/addons.module';
 
 @Module({
   imports: [
@@ -41,6 +42,7 @@ import { ServicePackagesModule } from './modules/service-packages/service-packag
     ServiceCategoryModule,
     ServicesModule,
     ServicePackagesModule,
+    AddonsModule,
     RolePermissionModule,
     PlatformSettingsModule,
     BookingChannelModule,
