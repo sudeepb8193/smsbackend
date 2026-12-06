@@ -1,28 +1,34 @@
 model sms_addons {
-  id                 String    @id @default(uuid()) @db.Uuid
-  organizationId String @db.Uuid
-  organization              sms_organizations @relation(fields: [organizationId], references: [id])
-  addonType                 sms_addons_addonType
-  name                      String   @db.VarChar(150)
-  slug                      String   @db.VarChar(160)
-  description               String?  @db.VarChar(255)
-  imageUrl                  String?  @db.VarChar(500)
-  priceAmount               Decimal  @db.Decimal(10, 2)
-  durationMinutes           Int?     @db.SmallInt
-  linkedProductId String? @db.Uuid  // FK -> sms_products.id (Module 23, not yet modeled)
-  onlineBookingEnabled      Boolean  @default(false)
-  status                    sms_activeInactive @default(active)
-  createdById String? @db.Uuid
-  createdBy                 sms_users? @relation(fields: [createdById], references: [id])
-  createdAt                 DateTime @default(now())
-  updatedAt                 DateTime @updatedAt
-  deletedAt                 DateTime?
+  id                   String               @id @default(uuid()) @db.Uuid
+  organizationId       String               @db.Uuid
+  organization         sms_organizations    @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  addonType            sms_addons_addonType
+  name                 String               @db.VarChar(150)
+  slug                 String               @db.VarChar(160)
+  description          String?              @db.VarChar(255)
+  imageUrl             String?              @db.VarChar(500)
+  priceAmount          Decimal              @db.Decimal(10, 2)
+  durationMinutes      Int?                 @db.SmallInt
+  linkedProductId      String?              @db.Uuid // FK -> sms_products.id (Module 23, not yet modeled)
+  onlineBookingEnabled Boolean              @default(false)
+  status               sms_activeInactive   @default(active)
+  createdById          String?              @db.Uuid
+  createdBy            sms_users?           @relation(fields: [createdById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+  deletedAt            DateTime?
 
-  addonServiceMappings      sms_addonServiceMappings[]
-  addonBranchAvailability   sms_addonBranchAvailability[]
-  addonCommissionDefaults   sms_addonCommissionDefaults?
+  addonServiceMappings    sms_addonServiceMappings[]
+  addonBranchAvailability sms_addonBranchAvailability[]
+  addonCommissionDefaults sms_addonCommissionDefaults?
 
-  @@unique([organizationId, slug])
-  @@index([addonType, status])
+  // Active slug uniqueness is enforced in PostgreSQL via partial unique index:
+  // sms_addons_organizationId_slug_active_key ON ("organizationId", "slug") WHERE "deletedAt" IS NULL
+  @@unique([id, organizationId])
+  @@index([organizationId, slug])
+  @@index([organizationId, status, deletedAt])
+  @@index([organizationId, addonType, status, deletedAt])
+  @@index([organizationId, deletedAt, createdAt])
+  @@index([linkedProductId])
   @@map("sms_addons")
 }

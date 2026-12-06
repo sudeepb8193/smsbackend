@@ -232,7 +232,7 @@ export const GLOBAL_MATRIX_MODULES: ModuleMatrixDefinition[] = [
     moduleCode: 'addon',
     moduleLabel: 'Add-on Management',
     description: 'Treatment upgrades, extra sessions, and quick enhancements',
-    accessMatrix: { SA: 'F', BM: 'M', FD: 'V', ST: null, IM: null, AC: null, MK: 'V', CU: null },
+    accessMatrix: { SA: null, OW: 'F', BM: 'V', FD: 'V', ST: 'V', IM: null, AC: null, MK: 'V', CU: null },
   },
 
   // ==========================================
