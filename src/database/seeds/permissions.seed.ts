@@ -1617,6 +1617,72 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
     label: 'Manage Add-on Commission',
     description: 'Configure independent add-on commission eligibility, payout type, value, and effective dates',
   },
+
+  // Module 14: Resource Management
+  {
+    moduleCode: 'resource',
+    moduleLabel: 'Resource Management',
+    action: sms_permissions_action.view,
+    permissionKey: 'resource.view',
+    label: 'View Resources & Availability',
+    description: 'View resource types, physical branch resources, availability blocks, and maintenance status',
+  },
+  {
+    moduleCode: 'resource',
+    moduleLabel: 'Resource Management',
+    action: sms_permissions_action.create,
+    permissionKey: 'resource.create',
+    label: 'Create Resources & Blocks',
+    description: 'Create resource types, physical resources, bulk resources, availability blocks, and maintenance logs',
+  },
+  {
+    moduleCode: 'resource',
+    moduleLabel: 'Resource Management',
+    action: sms_permissions_action.update,
+    permissionKey: 'resource.edit',
+    label: 'Edit Resources, Blocks & Maintenance',
+    description: 'Update resource types, physical resources, statuses, availability blocks, and maintenance logs',
+  },
+  {
+    moduleCode: 'resource',
+    moduleLabel: 'Resource Management',
+    action: sms_permissions_action.delete,
+    permissionKey: 'resource.delete',
+    label: 'Delete / Cancel Resources & Blocks',
+    description: 'Soft-delete eligible resources and cancel resource availability blocks',
+  },
+  {
+    moduleCode: 'resource',
+    moduleLabel: 'Resource Management',
+    action: sms_permissions_action.manage,
+    permissionKey: 'resource.manage',
+    label: 'Manage Resource Lifecycle & Maintenance',
+    description: 'Manage resource status transitions, retirements, recurring blocks, and maintenance completion',
+  },
+  {
+    moduleCode: 'resource',
+    moduleLabel: 'Resource Management',
+    action: sms_permissions_action.approve,
+    permissionKey: 'resource.approve',
+    label: 'Approve Resource Actions',
+    description: 'Approve organization-wide resource catalog and operational maintenance changes',
+  },
+  {
+    moduleCode: 'resource',
+    moduleLabel: 'Resource Management',
+    action: sms_permissions_action.export,
+    permissionKey: 'resource.export',
+    label: 'Export Resource Reports',
+    description: 'Export resource utilization and maintenance history logs',
+  },
+  {
+    moduleCode: 'resource',
+    moduleLabel: 'Resource Management',
+    action: sms_permissions_action.print,
+    permissionKey: 'resource.print',
+    label: 'Print Resource Schedules',
+    description: 'Print resource schedules and maintenance sheets',
+  },
 ];
 
 /**

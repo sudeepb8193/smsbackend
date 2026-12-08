@@ -398,6 +398,12 @@ enum sms_resourceMaintenanceLogs_status {
   in_progress
   completed
 }
+enum sms_resourceBlockedTime_reasonCategory {
+  maintenance
+  private_booking
+  cleaning
+  other
+}
 
 // ---- Module 15: Customers ----
 enum sms_customers_registrationSource {

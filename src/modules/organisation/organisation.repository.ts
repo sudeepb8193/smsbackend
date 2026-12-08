@@ -5,6 +5,7 @@ import { QueryOrganisationDto } from './dto/query-organisation.dto';
 import { CreateOrganisationDto } from './dto/create-organisation.dto';
 import { UpdateOrganisationDto } from './dto/update-organisation.dto';
 import { UpdateOrganisationSetupDto } from './dto/update-organisation-setup.dto';
+import { seedDefaultResourceTypesForOrg } from '../resources/constants/default-resource-types';
 import {
   sms_organizationAddresses_addressType,
   sms_organizationContacts_contactType,
@@ -648,6 +649,9 @@ export class OrganisationRepository {
           organizationId: org.id,
         },
       });
+
+      // 7b. Seed default Module 14 resource types for the new organization
+      await seedDefaultResourceTypesForOrg(tx, org.id);
 
       // 8. Create Audit Log
       await tx.sms_auditLogs.create({
