@@ -22,6 +22,7 @@ import { ServiceCategoryModule } from './modules/service-category/service-catego
 import { ServicesModule } from './modules/services/services.module';
 import { ServicePackagesModule } from './modules/service-packages/service-packages.module';
 import { AddonsModule } from './modules/addons/addons.module';
+import { ResourcesModule } from './modules/resources/resources.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { AddonsModule } from './modules/addons/addons.module';
     ServicesModule,
     ServicePackagesModule,
     AddonsModule,
+    ResourcesModule,
     RolePermissionModule,
     PlatformSettingsModule,
     BookingChannelModule,

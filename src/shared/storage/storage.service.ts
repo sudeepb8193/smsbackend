@@ -22,7 +22,37 @@ import {
   MAX_DOCUMENT_FILE_SIZE_BYTES,
   ALLOWED_IMAGE_MIME_TYPES,
 } from './storage.constants';
-import { generateStorageKey } from './utils/file-name.util';
+import {
+  generateStorageKey,
+  sanitizeAndValidateStorageKey,
+  StorageKeyScope,
+} from './utils/file-name.util';
+
+const BLOCKED_EXECUTABLE_EXTENSIONS = new Set([
+  '.exe',
+  '.dll',
+  '.bat',
+  '.cmd',
+  '.sh',
+  '.ps1',
+  '.php',
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.html',
+  '.htm',
+  '.msi',
+  '.vbs',
+]);
+
+const ALLOWED_EXTENSIONS_BY_MIME: Record<string, string[]> = {
+  'image/jpeg': ['.jpg', '.jpeg'],
+  'image/png': ['.png'],
+  'image/webp': ['.webp'],
+  'image/gif': ['.gif'],
+  'image/svg+xml': ['.svg'],
+  'application/pdf': ['.pdf'],
+};
 
 @Injectable()
 export class StorageService {
@@ -114,19 +144,181 @@ export class StorageService {
         }". Allowed formats: ${allowedMimeTypes.join(', ')}`,
       });
     }
+
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (ext && BLOCKED_EXECUTABLE_EXTENSIONS.has(ext)) {
+      throw new BadRequestException({
+        code: 'UNSUPPORTED_FILE_EXTENSION',
+        message: `Executable or script file extension "${ext}" is not allowed`,
+      });
+    }
+
+    const expectedExts = ALLOWED_EXTENSIONS_BY_MIME[file.mimetype];
+    if (ext && expectedExts && !expectedExts.includes(ext)) {
+      throw new BadRequestException({
+        code: 'FILE_EXTENSION_MISMATCH',
+        message: `File extension "${ext}" does not match declared MIME type "${file.mimetype}"`,
+      });
+    }
+
+    this.validateFileSignature(file.buffer, file.mimetype);
+  }
+
+  /**
+   * Inspect file buffer magic bytes / headers to prevent MIME spoofing and active script payloads
+   */
+  private validateFileSignature(buffer: Buffer, mimetype: string): void {
+    const headerAscii = buffer.subarray(0, 64).toString('utf8').trimStart().toLowerCase();
+    const startsWithMz = buffer.length >= 2 && buffer[0] === 0x4d && buffer[1] === 0x5a;
+    const startsWithElf =
+      buffer.length >= 4 &&
+      buffer[0] === 0x7f &&
+      buffer[1] === 0x45 &&
+      buffer[2] === 0x4c &&
+      buffer[3] === 0x46;
+
+    if (
+      startsWithMz ||
+      startsWithElf ||
+      headerAscii.startsWith('#!') ||
+      headerAscii.startsWith('<?php') ||
+      headerAscii.startsWith('<?=') ||
+      headerAscii.startsWith('<html') ||
+      headerAscii.startsWith('<!doctype html') ||
+      headerAscii.startsWith('<script')
+    ) {
+      throw new BadRequestException({
+        code: 'MALICIOUS_FILE_SIGNATURE',
+        message: 'Uploaded file contains executable or active script signatures',
+      });
+    }
+
+    switch (mimetype) {
+      case 'image/jpeg': {
+        const isJpeg =
+          buffer.length >= 3 &&
+          buffer[0] === 0xff &&
+          buffer[1] === 0xd8 &&
+          buffer[2] === 0xff;
+        if (!isJpeg) {
+          throw new BadRequestException({
+            code: 'INVALID_FILE_SIGNATURE',
+            message: 'File content does not match declared image/jpeg signature',
+          });
+        }
+        break;
+      }
+      case 'image/png': {
+        const isPng =
+          buffer.length >= 8 &&
+          buffer[0] === 0x89 &&
+          buffer[1] === 0x50 &&
+          buffer[2] === 0x4e &&
+          buffer[3] === 0x47 &&
+          buffer[4] === 0x0d &&
+          buffer[5] === 0x0a &&
+          buffer[6] === 0x1a &&
+          buffer[7] === 0x0a;
+        if (!isPng) {
+          throw new BadRequestException({
+            code: 'INVALID_FILE_SIGNATURE',
+            message: 'File content does not match declared image/png signature',
+          });
+        }
+        break;
+      }
+      case 'image/gif': {
+        const prefix = buffer.subarray(0, 6).toString('ascii');
+        if (prefix !== 'GIF87a' && prefix !== 'GIF89a') {
+          throw new BadRequestException({
+            code: 'INVALID_FILE_SIGNATURE',
+            message: 'File content does not match declared image/gif signature',
+          });
+        }
+        break;
+      }
+      case 'image/webp': {
+        const riff = buffer.subarray(0, 4).toString('ascii');
+        const webp = buffer.subarray(8, 12).toString('ascii');
+        if (buffer.length < 12 || riff !== 'RIFF' || webp !== 'WEBP') {
+          throw new BadRequestException({
+            code: 'INVALID_FILE_SIGNATURE',
+            message: 'File content does not match declared image/webp signature',
+          });
+        }
+        break;
+      }
+      case 'application/pdf': {
+        const pdfText = buffer
+          .subarray(0, 16)
+          .toString('utf8')
+          .replace(/^\uFEFF/, '')
+          .trimStart();
+        if (!pdfText.startsWith('%PDF-')) {
+          throw new BadRequestException({
+            code: 'INVALID_FILE_SIGNATURE',
+            message: 'File content does not match declared application/pdf signature',
+          });
+        }
+        break;
+      }
+      case 'image/svg+xml': {
+        const svgContent = buffer.toString('utf8').toLowerCase();
+        if (!svgContent.includes('<svg')) {
+          throw new BadRequestException({
+            code: 'INVALID_FILE_SIGNATURE',
+            message: 'File content is not a valid SVG document',
+          });
+        }
+        if (
+          /<script\b/.test(svgContent) ||
+          /javascript\s*:/.test(svgContent) ||
+          /vbscript\s*:/.test(svgContent) ||
+          /<foreignobject\b/.test(svgContent) ||
+          /\son[a-z]+\s*=/.test(svgContent)
+        ) {
+          throw new BadRequestException({
+            code: 'MALICIOUS_SVG_CONTENT',
+            message: 'SVG files containing scripts or event handlers are not permitted',
+          });
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  /**
+   * Resolve a validated storage key into a safe canonical path confined inside uploadsDir.
+   */
+  private resolveSafeLocalPath(cleanKey: string): string {
+    const resolvedBase = path.resolve(this.uploadsDir);
+    const resolvedTarget = path.resolve(resolvedBase, cleanKey);
+    if (
+      resolvedTarget !== resolvedBase &&
+      !resolvedTarget.startsWith(`${resolvedBase}${path.sep}`)
+    ) {
+      throw new BadRequestException({
+        code: 'INVALID_STORAGE_KEY',
+        message: 'Storage key resolves outside allowed storage root',
+      });
+    }
+    return resolvedTarget;
   }
 
   /**
    * Helper to write file to local disk under uploads/
    */
   private saveFileToLocalDisk(key: string, buffer: Buffer): void {
-    const fullPath = path.join(this.uploadsDir, key);
+    const cleanKey = sanitizeAndValidateStorageKey(key);
+    const fullPath = this.resolveSafeLocalPath(cleanKey);
     const dir = path.dirname(fullPath);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
     fs.writeFileSync(fullPath, buffer);
-    this.logger.log(`File saved to local storage fallback: ${fullPath}`);
+    this.logger.log(`File saved to local storage fallback: ${cleanKey}`);
   }
 
   /**
@@ -168,6 +360,7 @@ export class StorageService {
   async uploadFile(
     file: Express.Multer.File,
     folder: StorageFolder = StorageFolder.GENERAL,
+    scope?: StorageKeyScope,
   ): Promise<UploadedFileResponse> {
     // Validate the folder before applying its file-specific restrictions.
     const validFolder = Object.values(StorageFolder).includes(folder)
@@ -175,10 +368,11 @@ export class StorageService {
       : StorageFolder.GENERAL;
     this.validateImageFile(file, validFolder);
 
-    // Generate a key after validating the file and folder.
+    // Generate a tenant-scoped key after validating the file and folder.
     const { key, fileName } = generateStorageKey(
       validFolder,
       file.originalname,
+      scope,
     );
 
     const fileUrl = this.resolveFileUrl(key);
@@ -251,17 +445,10 @@ export class StorageService {
    * Delete an object from storage (local disk & Backblaze B2)
    */
   async deleteFile(key: string): Promise<{ success: boolean; message: string }> {
-    if (!key || typeof key !== 'string' || key.trim() === '') {
-      throw new BadRequestException({
-        code: 'INVALID_STORAGE_KEY',
-        message: 'Storage key is required for file deletion',
-      });
-    }
+    const cleanKey = sanitizeAndValidateStorageKey(key);
 
-    const cleanKey = key.trim().replace(/^\/+/, '');
-
-    // Check local disk file
-    const localPath = path.join(this.uploadsDir, cleanKey);
+    // Check local disk file (containment-verified)
+    const localPath = this.resolveSafeLocalPath(cleanKey);
     let deletedLocally = false;
     if (fs.existsSync(localPath)) {
       try {
@@ -313,24 +500,20 @@ export class StorageService {
    * Get object stream and metadata (checks local fallback disk first, then B2)
    */
   async getFile(key: string) {
-    if (!key || typeof key !== 'string' || key.trim() === '') {
-      throw new BadRequestException({
-        code: 'INVALID_STORAGE_KEY',
-        message: 'Storage key is required',
-      });
-    }
-
-    const cleanKey = key.trim().replace(/^\/+/, '');
-    const localPath = path.join(this.uploadsDir, cleanKey);
+    const cleanKey = sanitizeAndValidateStorageKey(key);
+    const localPath = this.resolveSafeLocalPath(cleanKey);
 
     // 1. If stored locally, serve local stream
     if (fs.existsSync(localPath)) {
       const stats = fs.statSync(localPath);
       const ext = path.extname(localPath).toLowerCase();
-      let contentType = 'image/jpeg';
-      if (ext === '.png') contentType = 'image/png';
+      let contentType = 'application/octet-stream';
+      if (ext === '.jpg' || ext === '.jpeg') contentType = 'image/jpeg';
+      else if (ext === '.png') contentType = 'image/png';
       else if (ext === '.webp') contentType = 'image/webp';
       else if (ext === '.gif') contentType = 'image/gif';
+      else if (ext === '.svg') contentType = 'image/svg+xml';
+      else if (ext === '.pdf') contentType = 'application/pdf';
 
       return {
         body: fs.createReadStream(localPath),
@@ -379,10 +562,14 @@ export class StorageService {
    * Check if an object exists in storage
    */
   async fileExists(key: string): Promise<boolean> {
-    if (!key || typeof key !== 'string' || key.trim() === '') return false;
-
-    const cleanKey = key.trim().replace(/^\/+/, '');
-    const localPath = path.join(this.uploadsDir, cleanKey);
+    let cleanKey: string;
+    let localPath: string;
+    try {
+      cleanKey = sanitizeAndValidateStorageKey(key);
+      localPath = this.resolveSafeLocalPath(cleanKey);
+    } catch {
+      return false;
+    }
 
     if (fs.existsSync(localPath)) return true;
     if (this.isPlaceholderCreds) return false;

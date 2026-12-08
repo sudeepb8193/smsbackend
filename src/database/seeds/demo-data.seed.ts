@@ -11,6 +11,7 @@ import {
   sms_services_status,
   sms_userStatusLogs_status,
 } from '@prisma/client';
+import { seedDefaultResourceTypesForOrg } from '../../modules/resources/constants/default-resource-types';
 
 export async function seedDemoData(prisma: PrismaClient) {
   console.log('--- Starting Module 06 & Application Demo Data Seeding ---');
@@ -733,5 +734,17 @@ export async function seedDemoData(prisma: PrismaClient) {
   }
 
   console.log('--- Module 06 Demo Data Seeding Completed Successfully ---');
+
+  // Seed default Module 14 resource types idempotently across active organizations
+  const allActiveOrgs = await prisma.sms_organizations.findMany({
+    where: { deletedAt: null },
+    select: { id: true, name: true },
+  });
+  for (const activeOrg of allActiveOrgs) {
+    const seededTypesCount = await seedDefaultResourceTypesForOrg(prisma, activeOrg.id);
+    if (seededTypesCount > 0) {
+      console.log(`Seeded ${seededTypesCount} default resource types for organization: ${activeOrg.name}`);
+    }
+  }
 }
 

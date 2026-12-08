@@ -6,7 +6,6 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ROLES_KEY } from '../decorators/roles.decorator';
-import { PERMISSIONS_KEY } from '../../modules/role-permission/decorators/require-permission.decorator';
 import { PrismaService } from '../../database/prisma.service';
 
 @Injectable()
@@ -17,16 +16,6 @@ export class RolesGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const requiredPermissions = this.reflector.getAllAndOverride<string[]>(
-      PERMISSIONS_KEY,
-      [context.getHandler(), context.getClass()],
-    );
-
-    // If endpoint has explicit granular permission requirements, let PermissionsGuard enforce it
-    if (requiredPermissions && requiredPermissions.length > 0) {
-      return true;
-    }
-
     const requiredRoles = this.reflector.getAllAndOverride<string[]>(
       ROLES_KEY,
       [context.getHandler(), context.getClass()],
@@ -46,7 +35,7 @@ export class RolesGuard implements CanActivate {
       });
     }
 
-    // Retrieve active user assigned roles from DB
+    // Retrieve active, non-deleted user assigned roles from DB
     const userRoles = await this.prisma.sms_userRoles.findMany({
       where: {
         userId: user.id,
@@ -57,26 +46,22 @@ export class RolesGuard implements CanActivate {
       },
     });
 
-    const activeUserRoles = userRoles.filter((ur) => ur.role?.status === 'active');
+    const activeUserRoles = userRoles.filter(
+      (ur) => ur.role?.status === 'active' && !ur.role?.deletedAt,
+    );
 
-    const roleSlugs = activeUserRoles
-      .map((ur) => ur.role?.slug?.toLowerCase())
-      .filter((slug): slug is string => Boolean(slug));
+    const normalizeRole = (value: string) =>
+      value.trim().toLowerCase().replace(/[\s_]+/g, '-');
 
-    const roleNames = activeUserRoles
-      .map((ur) => ur.role?.name?.toUpperCase().replace(/\s+/g, '_'))
-      .filter((name): name is string => Boolean(name));
+    const normalizedUserRoles = new Set<string>();
+    for (const ur of activeUserRoles) {
+      if (ur.role?.slug) normalizedUserRoles.add(normalizeRole(ur.role.slug));
+      if (ur.role?.name) normalizedUserRoles.add(normalizeRole(ur.role.name));
+    }
 
-    const allUserRoles = [...new Set([...roleSlugs, ...roleNames])];
-
-    const hasRole = requiredRoles.some((reqRole) => {
-      const normalizedReq = reqRole.toLowerCase().replace(/_/g, '-');
-      return (
-        allUserRoles.includes(normalizedReq) ||
-        allUserRoles.includes(reqRole.toLowerCase()) ||
-        allUserRoles.includes(reqRole.toUpperCase())
-      );
-    });
+    const hasRole = requiredRoles.some((reqRole) =>
+      normalizedUserRoles.has(normalizeRole(reqRole)),
+    );
 
     if (!hasRole) {
       throw new ForbiddenException({
@@ -85,7 +70,7 @@ export class RolesGuard implements CanActivate {
       });
     }
 
-    user.roles = allUserRoles;
+    user.roles = Array.from(normalizedUserRoles);
     return true;
   }
 }

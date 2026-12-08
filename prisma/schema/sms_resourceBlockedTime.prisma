@@ -7,7 +7,7 @@ model sms_resourceBlockedTime {
   blockDate            DateTime  @db.Date
   startTime            DateTime  @db.Time
   endTime              DateTime  @db.Time
-  reasonCategory       sms_staffBlockedTime_reasonCategory @default(other)
+  reasonCategory       sms_resourceBlockedTime_reasonCategory @default(other)
   note                 String?   @db.VarChar(255)
   isRecurring          Boolean   @default(false)
   recurrenceEndDate    DateTime? @db.Date

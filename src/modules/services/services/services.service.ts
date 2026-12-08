@@ -1917,6 +1917,12 @@ export class ServicesService {
       where: { id: dto.resourceTypeId, organizationId },
     });
     if (!resourceType) throw new NotFoundException('Resource type not found in this organization.');
+    if (resourceType.status !== 'active') {
+      throw new BadRequestException({
+        code: 'INACTIVE_RESOURCE_TYPE',
+        message: `Resource type "${resourceType.name}" is inactive and cannot be added to new required-resource mappings.`,
+      });
+    }
 
     // Duplicate check
     const existing = await this.prisma.sms_serviceRequiredResources.findFirst({

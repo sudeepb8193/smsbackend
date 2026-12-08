@@ -139,6 +139,14 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       // Module 13: Add-on Management (Branch Manager: view org catalog + own_branch availability)
       'addons.view',
       'addons.branch_availability',
+      // Module 14: Resource Management (Branch Manager: own_branch resources/blocks/maintenance + read-only resource types)
+      'resource.view',
+      'resource.create',
+      'resource.edit',
+      'resource.delete',
+      'resource.manage',
+      'resource.export',
+      'resource.print',
       'inventory.view',
       'inventory.create',
       'inventory.edit',
@@ -203,6 +211,8 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       // Module 09: Staff Leave Management (Front Desk view)
       'staff_leave.view',
       'staff_leave.print',
+      // Module 14: Resource Management (Front Desk read-only visibility)
+      'resource.view',
     ],
   },
   {
@@ -251,6 +261,8 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       // Branch context (view own assigned branch)
       'branch.view',
       'branches.view',
+      // Module 14: Resource Management (Service Staff read-only visibility)
+      'resource.view',
     ],
   },
   {
@@ -403,14 +415,16 @@ export async function seedOrganizationSystemRoles(
       }
     }
 
-    // Reconcile Module 12 (service_packages / service-package) & Module 13 (addons / addon) role permissions cleanly
+    // Reconcile Module 12 (service_packages / service-package), Module 13 (addons / addon), & Module 14 (resource / resources) role permissions cleanly
     const managedModulePermIds = allPermissions
       .filter(
         (p) =>
           p.moduleCode === 'service_packages' ||
           p.moduleCode === 'service-package' ||
           p.moduleCode === 'addons' ||
-          p.moduleCode === 'addon',
+          p.moduleCode === 'addon' ||
+          p.moduleCode === 'resource' ||
+          p.moduleCode === 'resources',
       )
       .map((p) => p.id);
 

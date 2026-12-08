@@ -1,4 +1,4 @@
-import { IsEnum, IsOptional } from 'class-validator';
+import { IsEnum, IsOptional, IsUUID } from 'class-validator';
 import { StorageFolder } from '../enums/storage-folder.enum';
 
 export class UploadFileDto {
@@ -7,4 +7,8 @@ export class UploadFileDto {
   })
   @IsOptional()
   folder?: StorageFolder = StorageFolder.GENERAL;
+
+  @IsUUID('4', { message: 'branchId must be a valid UUID' })
+  @IsOptional()
+  branchId?: string;
 }
