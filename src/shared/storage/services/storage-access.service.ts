@@ -28,7 +28,7 @@ export const UPLOAD_PERMISSIONS_BY_FOLDER: Record<string, string[]> = {
   [StorageFolder.SERVICES]: ['services.create', 'services.edit'],
   [StorageFolder.SERVICE_PACKAGES]: ['service_packages.create', 'service_packages.edit'],
   [StorageFolder.ADDONS]: ['addons.create', 'addons.edit'],
-  [StorageFolder.CUSTOMERS]: ['customers.create', 'customers.edit'],
+  [StorageFolder.CUSTOMERS]: ['customers.create', 'customers.update', 'customers.customer_update'],
   [StorageFolder.PRODUCTS]: ['products.create', 'products.edit', 'inventory.create', 'inventory.edit'],
   [StorageFolder.PORTFOLIO]: ['portfolio.create', 'portfolio.edit', 'services.edit', 'staff.update'],
   [StorageFolder.DOCUMENTS]: [
@@ -55,7 +55,7 @@ export const DELETE_PERMISSIONS_BY_FOLDER: Record<string, string[]> = {
   [StorageFolder.SERVICES]: ['services.delete', 'services.edit'],
   [StorageFolder.SERVICE_PACKAGES]: ['service_packages.delete', 'service_packages.edit'],
   [StorageFolder.ADDONS]: ['addons.delete', 'addons.edit'],
-  [StorageFolder.CUSTOMERS]: ['customers.delete', 'customers.edit'],
+  [StorageFolder.CUSTOMERS]: ['customers.delete', 'customers.update'],
   [StorageFolder.PRODUCTS]: ['products.delete', 'products.edit', 'inventory.delete', 'inventory.edit'],
   [StorageFolder.PORTFOLIO]: ['portfolio.delete', 'portfolio.edit', 'services.edit', 'staff.update'],
   [StorageFolder.DOCUMENTS]: ['staff_document.delete', 'staff.update', 'organizations.edit'],
@@ -75,7 +75,7 @@ export const READ_PERMISSIONS_BY_FOLDER: Record<string, string[]> = {
   [StorageFolder.SERVICES]: ['services.view', 'services.edit'],
   [StorageFolder.SERVICE_PACKAGES]: ['service_packages.view', 'service_packages.edit'],
   [StorageFolder.ADDONS]: ['addons.view', 'addons.edit'],
-  [StorageFolder.CUSTOMERS]: ['customers.view', 'customers.edit'],
+  [StorageFolder.CUSTOMERS]: ['customers.view', 'customers.update', 'customers.customer_view'],
   [StorageFolder.PRODUCTS]: ['products.view', 'inventory.view'],
   [StorageFolder.PORTFOLIO]: ['portfolio.view', 'services.view', 'staff.view'],
   [StorageFolder.DOCUMENTS]: [

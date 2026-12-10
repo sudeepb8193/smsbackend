@@ -1,8 +1,10 @@
 import {
+  IsBoolean,
   IsEmail,
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   Length,
   Matches,
   MinLength,
@@ -34,7 +36,19 @@ export class RegisterDto {
   phoneCountryCode?: string;
 
   @IsOptional()
+  @IsUUID('4', { message: 'organizationId must be a valid UUID' })
+  organizationId?: string;
+
+  @IsOptional()
+  @IsString({ message: 'organizationSlug must be a string' })
+  organizationSlug?: string;
+
+  @IsOptional()
   @IsString({ message: 'Organization Name must be a string' })
   organizationName?: string;
+
+  @IsOptional()
+  @IsBoolean({ message: 'marketingOptIn must be a boolean' })
+  marketingOptIn?: boolean;
 }
 

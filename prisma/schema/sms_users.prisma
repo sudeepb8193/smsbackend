@@ -71,6 +71,7 @@ model sms_users {
   resourceMaintenanceLogsCreated sms_resourceMaintenanceLogs[]
   customersCreated           sms_customers[]            @relation("CustomerCreatedBy")
   customerProfiles           sms_customers[]            @relation("CustomerUserAccount")
+  customerConsentsUpdated    sms_customerPreferences[]  @relation("CustomerConsentUpdatedBy")
   customerAccountLinkChallenges sms_customerAccountLinkChallenges[] @relation("CustomerLinkChallengeUser")
   customerNotesCreated       sms_customerNotes[]
   customerTagsAdded          sms_customerTags[]

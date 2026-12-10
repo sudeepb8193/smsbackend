@@ -201,7 +201,7 @@ export class PackagePurchaseService {
         });
       }
 
-      // 4. Verify customer belongs to org and is active/unmerged
+      // 4. Verify customer belongs to org and is active/unmerged/unblocked
       const customer = await tx.sms_customers.findFirst({
         where: {
           id: dto.customerId,
@@ -211,6 +211,7 @@ export class PackagePurchaseService {
         select: {
           id: true,
           fullName: true,
+          status: true,
           mergesAsMerged: { select: { id: true } },
         },
       });
@@ -222,6 +223,12 @@ export class PackagePurchaseService {
         throw new BadRequestException({
           code: 'CUSTOMER_MERGED',
           message: 'Cannot sell a package to a merged customer profile; select the primary customer profile',
+        });
+      }
+      if (customer.status === 'blocked') {
+        throw new ForbiddenException({
+          code: 'CUSTOMER_BLOCKED',
+          message: 'Cannot sell a service package to a blocked customer profile',
         });
       }
 

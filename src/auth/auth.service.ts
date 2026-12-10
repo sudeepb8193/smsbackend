@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   UnauthorizedException,
   ConflictException,
@@ -11,6 +12,11 @@ import { RefreshTokenDto } from './dto/refresh-token.dto';
 import * as bcrypt from 'bcrypt';
 
 import { EffectivePermissionResolverService } from '../modules/role-permission/services/effective-permission-resolver.service';
+import { CustomerCodeGeneratorService } from '../common/services/customer-code-generator.service';
+import {
+  PhoneNormalizerUtil,
+  normalizeEmail,
+} from '../common/utils/phone-normalizer.util';
 
 @Injectable()
 export class AuthService {
@@ -18,6 +24,7 @@ export class AuthService {
     private prisma: PrismaService,
     private jwtService: JwtService,
     private effectivePermissionResolver: EffectivePermissionResolverService,
+    private customerCodeGenerator: CustomerCodeGeneratorService,
   ) {}
 
   /**
@@ -49,65 +56,138 @@ export class AuthService {
   }
 
   /**
+   * Lists active non-deleted salon organizations for public registration selection.
+   */
+  async listPublicOrganizations() {
+    const organizations = await this.prisma.sms_organizations.findMany({
+      where: { status: 'active', deletedAt: null },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        businessType: true,
+      },
+      orderBy: { name: 'asc' },
+      take: 100,
+    });
+    return { organizations };
+  }
+
+  /**
    * Public Customer Registration (Strictly assigns CUSTOMER role on server)
    */
   async register(dto: RegisterDto) {
-    const email = dto.email.trim().toLowerCase();
+    const email = normalizeEmail(dto.email);
+    if (!email) {
+      throw new BadRequestException({
+        code: 'INVALID_EMAIL',
+        message: 'Please provide a valid email address',
+      });
+    }
 
     // Hash password with 12 salt rounds
     const passwordHash = await bcrypt.hash(dto.password, 12);
 
     // Execute atomic creation in a single Prisma transaction
     const result = await this.prisma.$transaction(async (tx) => {
-      // 1. Resolve active salon organization to associate the customer with
-      let org = await tx.sms_organizations.findFirst({
-        where: { status: 'active', deletedAt: null },
-        orderBy: { createdAt: 'asc' },
-      });
-
-      if (!org) {
+      // 1. Resolve and validate target active salon organization
+      let org: { id: string; name: string; slug: string } | null = null;
+      if (dto.organizationId) {
         org = await tx.sms_organizations.findFirst({
-          where: { deletedAt: null },
-          orderBy: { createdAt: 'asc' },
+          where: { id: dto.organizationId, status: 'active', deletedAt: null },
+          select: { id: true, name: true, slug: true },
         });
+      } else if (dto.organizationSlug?.trim()) {
+        org = await tx.sms_organizations.findFirst({
+          where: {
+            slug: dto.organizationSlug.trim().toLowerCase(),
+            status: 'active',
+            deletedAt: null,
+          },
+          select: { id: true, name: true, slug: true },
+        });
+      } else {
+        const activeOrgs = await tx.sms_organizations.findMany({
+          where: { status: 'active', deletedAt: null },
+          select: { id: true, name: true, slug: true },
+          take: 2,
+        });
+        if (activeOrgs.length === 1) {
+          org = activeOrgs[0];
+        } else {
+          throw new BadRequestException({
+            code: 'ORGANIZATION_REQUIRED',
+            message:
+              'Please select the salon organization you want to register with',
+          });
+        }
       }
 
       if (!org) {
-        const slug = await this.generateUniqueSlug(
-          dto.organizationName || 'SalonFlow Pro',
-        );
-        org = await tx.sms_organizations.create({
-          data: {
-            name: dto.organizationName?.trim() || 'SalonFlow Pro',
-            slug,
-            status: 'active',
-          },
+        throw new BadRequestException({
+          code: 'ORGANIZATION_NOT_FOUND',
+          message: 'Selected salon organization was not found or is inactive',
         });
       }
 
-      // 2. Global / Organization email uniqueness check
-      const existingUser = await tx.sms_users.findFirst({
-        where: {
-          organizationId: org.id,
-          email: { equals: email, mode: 'insensitive' },
-          deletedAt: null,
-        },
+      // Resolve organization country context for phone normalization
+      const primaryOrgAddress = await tx.sms_organizationAddresses.findFirst({
+        where: { organizationId: org.id, deletedAt: null },
+        select: { country: true },
+        orderBy: [{ createdAt: 'asc' }],
       });
 
-      if (existingUser) {
+      const phoneResult = PhoneNormalizerUtil.normalize(
+        dto.phoneNumber,
+        dto.phoneCountryCode,
+        primaryOrgAddress?.country,
+      );
+
+      // Acquire deterministic sorted advisory locks before reading sms_users / sms_customers
+      const dedupeLockKeys = [`cust_dedupe:${org.id}:email:${email}`];
+      if (phoneResult.phoneNormalized) {
+        dedupeLockKeys.push(
+          `cust_dedupe:${org.id}:phone:${phoneResult.phoneNormalized}`,
+        );
+      }
+      dedupeLockKeys.sort();
+      for (const lockKey of dedupeLockKeys) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+      }
+
+      // 2. Organization-scoped case-insensitive email uniqueness check on sms_users
+      const existingUsers = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "sms_users"
+        WHERE "organizationId" = ${org.id}::uuid
+          AND LOWER("email") = ${email}
+          AND "deletedAt" IS NULL
+        LIMIT 1
+      `;
+
+      if (existingUsers.length > 0) {
         throw new ConflictException({
           code: 'EMAIL_ALREADY_REGISTERED',
           message: 'An account with this email address already exists',
         });
       }
 
-      // 3. Ensure Customer system role exists (Server enforced - cannot be overridden)
-      let customerRole = await tx.sms_roles.findFirst({
-        where: {
-          slug: 'customer',
-          deletedAt: null,
-        },
-      });
+      // 3. Resolve organization or global Customer system role (Server enforced)
+      let customerRole =
+        (await tx.sms_roles.findFirst({
+          where: {
+            organizationId: org.id,
+            slug: 'customer',
+            deletedAt: null,
+          },
+        })) ||
+        (await tx.sms_roles.findFirst({
+          where: {
+            organizationId: null,
+            slug: 'customer',
+            deletedAt: null,
+          },
+        }));
 
       if (!customerRole) {
         customerRole = await tx.sms_roles.create({
@@ -130,7 +210,10 @@ export class AuthService {
           displayName: dto.fullName.trim(),
           email,
           phoneNumber: dto.phoneNumber?.trim() || null,
-          phoneCountryCode: dto.phoneCountryCode?.trim() || '+1',
+          phoneCountryCode:
+            phoneResult.phoneCountryCode ||
+            dto.phoneCountryCode?.trim() ||
+            '+1',
           passwordHash,
           status: 'active',
           inviteAcceptedAt: new Date(),
@@ -147,33 +230,65 @@ export class AuthService {
         },
       });
 
-      // 6. Synchronize CRM customer profile in sms_customers if not already present
+      // 6. Check if an existing CRM customer profile matches email or normalized phone.
+      // Never auto-link unverified walk-in profiles during unauthenticated registration.
+      const orConditions: any[] = [{ email }];
+      if (phoneResult.phoneNormalized) {
+        orConditions.push({ phoneNormalized: phoneResult.phoneNormalized });
+      }
+
       const existingCustomer = await tx.sms_customers.findFirst({
         where: {
           organizationId: org.id,
-          email: { equals: email, mode: 'insensitive' },
           deletedAt: null,
+          OR: orConditions,
         },
+        select: { id: true, userId: true },
       });
 
+      let requiresProfileLinkVerification = false;
       if (!existingCustomer) {
-        const customerCode = `CUST-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
-        await tx.sms_customers.create({
+        const customerCode = await this.customerCodeGenerator.generateNextCode(
+          tx,
+          org.id,
+        );
+        const optedIn = dto.marketingOptIn === true;
+        const now = new Date();
+
+        const createdCustomer = await tx.sms_customers.create({
           data: {
             organizationId: org.id,
+            userId: user.id,
             customerCode,
             fullName: dto.fullName.trim(),
             email,
             phoneNumber: dto.phoneNumber?.trim() || null,
-            phoneCountryCode: dto.phoneCountryCode?.trim() || '+1',
+            phoneCountryCode:
+              phoneResult.phoneCountryCode ||
+              dto.phoneCountryCode?.trim() ||
+              '+1',
+            phoneNormalized: phoneResult.phoneNormalized,
             registrationSource: 'online_portal',
             status: 'active',
             createdById: user.id,
           },
+          select: { id: true },
         });
+
+        await tx.sms_customerPreferences.create({
+          data: {
+            customerId: createdCustomer.id,
+            marketingOptIn: optedIn,
+            marketingOptInSource: optedIn ? 'self_registration' : null,
+            marketingOptedInAt: optedIn ? now : null,
+            marketingConsentUpdatedById: user.id,
+          },
+        });
+      } else {
+        requiresProfileLinkVerification = existingCustomer.userId === null;
       }
 
-      return { org, user };
+      return { org, user, requiresProfileLinkVerification };
     });
 
     // Helper to build full user payload with role details
@@ -189,6 +304,7 @@ export class AuthService {
       user: userObj,
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
+      requiresProfileLinkVerification: result.requiresProfileLinkVerification,
     };
   }
 

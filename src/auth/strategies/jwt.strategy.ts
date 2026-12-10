@@ -32,6 +32,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       where: { id: userId },
       include: {
         userRolesAssignedToMe: {
+          where: { removedAt: null },
           include: { role: true },
         },
       },
@@ -65,9 +66,16 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       });
     }
 
-    // Build role slugs list so downstream services can perform RBAC checks
+    // Build active role slugs list so downstream services can perform accurate RBAC checks
     const roleSlugs = (user.userRolesAssignedToMe || [])
-      .map((ur) => ur.role?.slug)
+      .filter(
+        (ur) =>
+          !ur.removedAt &&
+          ur.role &&
+          ur.role.status === 'active' &&
+          !ur.role.deletedAt,
+      )
+      .map((ur) => ur.role!.slug)
       .filter((s): s is string => Boolean(s));
 
     return {

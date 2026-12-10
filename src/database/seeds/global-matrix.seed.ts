@@ -253,10 +253,10 @@ export const GLOBAL_MATRIX_MODULES: ModuleMatrixDefinition[] = [
   {
     number: 15,
     phase: 'Phase 5 — Customer / CRM',
-    moduleCode: 'customer',
+    moduleCode: 'customers',
     moduleLabel: 'Customer Management',
     description: 'Client records, contact details, tags, and client profiles',
-    accessMatrix: { SA: 'F', BM: 'M', FD: 'M', ST: 'V', IM: null, AC: null, MK: 'V', CU: 'O' },
+    accessMatrix: { SA: 'F', BM: 'E', FD: 'E', ST: 'V', IM: null, AC: 'V', MK: 'V', CU: null },
   },
   {
     number: 16,
