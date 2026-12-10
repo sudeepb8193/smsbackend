@@ -21,6 +21,15 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   /**
+   * Public Active Organizations Directory for Customer Registration
+   */
+  @Get('organizations')
+  @HttpCode(HttpStatus.OK)
+  async listPublicOrganizations() {
+    return this.authService.listPublicOrganizations();
+  }
+
+  /**
    * Public Customer Registration (Rate-limited to 5 attempts per minute per IP)
    */
   @Throttle({ default: { limit: 5, ttl: 60000 } })

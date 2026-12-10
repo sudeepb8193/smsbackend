@@ -17,6 +17,7 @@ model sms_organizationSettings {
   languageCode          String            @default("en") @db.VarChar(10)
 
   fiscalYearStartMonth  Int               @default(4) @db.SmallInt
+  customerCodeSeq       Int               @default(0)
 
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @updatedAt

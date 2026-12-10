@@ -9,5 +9,6 @@ model sms_customerNotes {
   createdAt     DateTime @default(now())
 
   @@index([customerId, createdAt])
+  @@index([customerId, visibility, createdAt])
   @@map("sms_customerNotes")
 }

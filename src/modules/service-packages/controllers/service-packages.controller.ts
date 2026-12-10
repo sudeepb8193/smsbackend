@@ -134,12 +134,15 @@ export class ServicePackagesController {
       where: {
         organizationId: user.organizationId,
         deletedAt: null,
+        status: { not: 'blocked' },
         mergesAsMerged: { is: null },
         ...(q
           ? {
               OR: [
                 { fullName: { contains: q, mode: 'insensitive' } },
+                { customerCode: { contains: q, mode: 'insensitive' } },
                 { phoneNumber: { contains: q, mode: 'insensitive' } },
+                { phoneNormalized: { contains: q, mode: 'insensitive' } },
                 { email: { contains: q, mode: 'insensitive' } },
               ],
             }
@@ -149,10 +152,12 @@ export class ServicePackagesController {
       take: 20,
       select: {
         id: true,
+        customerCode: true,
         fullName: true,
         phoneCountryCode: true,
         phoneNumber: true,
         email: true,
+        status: true,
         userId: true,
       },
     });
