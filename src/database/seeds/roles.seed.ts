@@ -12,6 +12,7 @@ export interface PredefinedRoleConfig {
   roleType: sms_roles_roleType;
   defaultScope: sms_rolePermissions_scope;
   permissionKeys: string[];
+  permissionScopes?: Record<string, sms_rolePermissions_scope>;
 }
 
 export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
@@ -152,8 +153,12 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'inventory.edit',
       'customers.view',
       'customers.create',
-      'customers.edit',
+      'customers.update',
       'customers.export',
+      'customers.manage_status',
+      'customers.merge',
+      'customers.notes_managers_only',
+      'customers.tags_manage',
       'billing.view',
       'billing.create',
       'billing.edit',
@@ -177,7 +182,8 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'appointments.edit',
       'customers.view',
       'customers.create',
-      'customers.edit',
+      'customers.update',
+      'customers.tags_manage',
       'services.view',
       // Module 12: Service Package Management (Front Desk)
       'service_packages.view',
@@ -329,8 +335,8 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
     defaultScope: sms_rolePermissions_scope.all_branches,
     permissionKeys: [
       'customers.view',
-      'customers.edit',
       'customers.export',
+      'customers.tags_manage',
       'services.view',
       // Module 06: Staff specialty/designation and verified skills visibility for promotions
       'staff_designation.view',
@@ -357,7 +363,15 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'services.view',
       // Module 12: Customer portal self-service view ONLY
       'service_packages.customer_view',
+      // Module 15: Customer portal own profile view & update ONLY
+      'customers.customer_view',
+      'customers.customer_update',
     ],
+    permissionScopes: {
+      'service_packages.customer_view': sms_rolePermissions_scope.all_branches,
+      'customers.customer_view': sms_rolePermissions_scope.all_branches,
+      'customers.customer_update': sms_rolePermissions_scope.all_branches,
+    },
   },
 ];
 
@@ -369,10 +383,19 @@ export async function seedOrganizationSystemRoles(
   prisma: PrismaClient,
   organizationId: string | null = null,
 ): Promise<{ rolesCreated: number; permissionsAssigned: number }> {
-  // Fetch all existing permissions to resolve keys
-  const allPermissions = await prisma.sms_permissions.findMany({
-    where: { isLegacy: false },
+  // Fetch ALL permissions (including legacy) so we can identify and strip legacy Module 15 keys safely
+  const allDbPermissions = await prisma.sms_permissions.findMany({
+    select: {
+      id: true,
+      moduleCode: true,
+      permissionKey: true,
+      isLegacy: true,
+    },
   });
+  const allPermissions = allDbPermissions.filter((p) => !p.isLegacy);
+  const permKeyById = new Map<string, string>(
+    allDbPermissions.map((p) => [p.id, p.permissionKey]),
+  );
   const permissionMap = new Map(allPermissions.map((p) => [p.permissionKey, p.id]));
 
   let rolesCreated = 0;
@@ -405,7 +428,15 @@ export async function seedOrganizationSystemRoles(
     // Determine target permission IDs
     const targetPermissionIds: string[] = [];
     if (roleDef.permissionKeys.includes('*')) {
-      targetPermissionIds.push(...allPermissions.map((p) => p.id));
+      targetPermissionIds.push(
+        ...allPermissions
+          .filter(
+            (p) =>
+              p.permissionKey !== 'customers.customer_view' &&
+              p.permissionKey !== 'customers.customer_update',
+          )
+          .map((p) => p.id),
+      );
     } else {
       for (const key of roleDef.permissionKeys) {
         const permId = permissionMap.get(key);
@@ -415,8 +446,8 @@ export async function seedOrganizationSystemRoles(
       }
     }
 
-    // Reconcile Module 12 (service_packages / service-package), Module 13 (addons / addon), & Module 14 (resource / resources) role permissions cleanly
-    const managedModulePermIds = allPermissions
+    // Reconcile Module 12 (service_packages / service-package), Module 13 (addons / addon), Module 14 (resource / resources), & Module 15 (customer / customers) role permissions cleanly
+    const managedModulePermIds = allDbPermissions
       .filter(
         (p) =>
           p.moduleCode === 'service_packages' ||
@@ -424,7 +455,9 @@ export async function seedOrganizationSystemRoles(
           p.moduleCode === 'addons' ||
           p.moduleCode === 'addon' ||
           p.moduleCode === 'resource' ||
-          p.moduleCode === 'resources',
+          p.moduleCode === 'resources' ||
+          p.moduleCode === 'customer' ||
+          p.moduleCode === 'customers',
       )
       .map((p) => p.id);
 
@@ -441,6 +474,9 @@ export async function seedOrganizationSystemRoles(
 
     // Assign role permissions idempotently
     for (const permissionId of targetPermissionIds) {
+      const permKey = permKeyById.get(permissionId);
+      const expectedScope =
+        (permKey && roleDef.permissionScopes?.[permKey]) || roleDef.defaultScope;
       const existing = await prisma.sms_rolePermissions.findUnique({
         where: {
           roleId_permissionId: {
@@ -455,17 +491,17 @@ export async function seedOrganizationSystemRoles(
           data: {
             roleId: role.id,
             permissionId,
-            scope: roleDef.defaultScope,
+            scope: expectedScope,
           },
         });
         permissionsAssigned++;
       } else if (
         managedModulePermIds.includes(permissionId) &&
-        existing.scope !== roleDef.defaultScope
+        existing.scope !== expectedScope
       ) {
         await prisma.sms_rolePermissions.update({
           where: { id: existing.id },
-          data: { scope: roleDef.defaultScope },
+          data: { scope: expectedScope },
         });
       }
     }

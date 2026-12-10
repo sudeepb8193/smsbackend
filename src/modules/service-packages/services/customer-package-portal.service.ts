@@ -188,7 +188,7 @@ export class CustomerPackagePortalService {
     const otp = String(randomInt(100000, 999999));
     const tokenHash = this.hashToken(otp);
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-    const channel = target.email ? 'email' : 'sms';
+    const channel = target.email ? 'email' : 'phone';
 
     const challenge = await this.prisma.sms_customerAccountLinkChallenges.create({
       data: {
@@ -334,7 +334,7 @@ export class CustomerPackagePortalService {
           ...(challenge.channel === 'email' && !customer.emailVerifiedAt
             ? { emailVerifiedAt: now }
             : {}),
-          ...(challenge.channel === 'sms' && !customer.phoneVerifiedAt
+          ...(challenge.channel === 'phone' && !customer.phoneVerifiedAt
             ? { phoneVerifiedAt: now }
             : {}),
         },

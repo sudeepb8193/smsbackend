@@ -8,7 +8,12 @@ model sms_customerPreferences {
   preferredStaff                  sms_staff? @relation(fields: [preferredStaffId], references: [id])
   preferredCommunicationChannel   sms_customerPreferences_communicationChannel @default(sms)
   languagePreference              String   @default("en") @db.VarChar(10)
-  marketingOptIn                  Boolean  @default(true)
+  marketingOptIn                  Boolean  @default(false)
+  marketingOptInSource            String?  @db.VarChar(40)
+  marketingOptedInAt              DateTime?
+  marketingOptedOutAt             DateTime?
+  marketingConsentUpdatedById     String?  @db.Uuid
+  marketingConsentUpdatedBy       sms_users? @relation("CustomerConsentUpdatedBy", fields: [marketingConsentUpdatedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
   allergyNotes                    String?  @db.Text
   patchTestOnFile                 Boolean  @default(false)
   createdAt                       DateTime @default(now())

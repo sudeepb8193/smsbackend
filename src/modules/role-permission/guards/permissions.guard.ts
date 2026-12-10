@@ -5,7 +5,10 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { PERMISSIONS_KEY } from '../decorators/require-permission.decorator';
+import {
+  ANY_PERMISSIONS_KEY,
+  PERMISSIONS_KEY,
+} from '../decorators/require-permission.decorator';
 import { EffectivePermissionResolverService } from '../services/effective-permission-resolver.service';
 import { PrismaService } from '../../../database/prisma.service';
 
@@ -18,12 +21,18 @@ export class PermissionsGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const requiredPermissions = this.reflector.getAllAndOverride<string[]>(
-      PERMISSIONS_KEY,
-      [context.getHandler(), context.getClass()],
-    );
+    const requiredPermissions =
+      this.reflector.getAllAndOverride<string[]>(PERMISSIONS_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ]) || [];
+    const requiredAnyPermissions =
+      this.reflector.getAllAndOverride<string[]>(ANY_PERMISSIONS_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ]) || [];
 
-    if (!requiredPermissions || requiredPermissions.length === 0) {
+    if (requiredPermissions.length === 0 && requiredAnyPermissions.length === 0) {
       return true;
     }
 
@@ -65,7 +74,7 @@ export class PermissionsGuard implements CanActivate {
         ? request.params?.id
         : undefined);
 
-    // Check each required permission
+    // Check required permissions (ALL must pass)
     for (const permKey of requiredPermissions) {
       const result = await this.permissionResolver.can(
         user.id,
@@ -77,8 +86,35 @@ export class PermissionsGuard implements CanActivate {
       if (!result.authorized) {
         throw new ForbiddenException({
           code: 'FORBIDDEN',
-          message: result.reason || 'Insufficient permissions to perform this operation',
+          message:
+            result.reason || 'Insufficient permissions to perform this operation',
           requiredPermission: permKey,
+          targetBranchId: branchId || null,
+        });
+      }
+    }
+
+    // Check any-of permissions (AT LEAST ONE must pass)
+    if (requiredAnyPermissions.length > 0) {
+      let anyAuthorized = false;
+      for (const permKey of requiredAnyPermissions) {
+        const result = await this.permissionResolver.can(
+          user.id,
+          user.organizationId,
+          permKey,
+          branchId,
+        );
+        if (result.authorized) {
+          anyAuthorized = true;
+          break;
+        }
+      }
+
+      if (!anyAuthorized) {
+        throw new ForbiddenException({
+          code: 'FORBIDDEN',
+          message: 'Insufficient permissions to perform this operation',
+          requiredAnyPermissions,
           targetBranchId: branchId || null,
         });
       }

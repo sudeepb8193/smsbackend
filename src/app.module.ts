@@ -23,6 +23,7 @@ import { ServicesModule } from './modules/services/services.module';
 import { ServicePackagesModule } from './modules/service-packages/service-packages.module';
 import { AddonsModule } from './modules/addons/addons.module';
 import { ResourcesModule } from './modules/resources/resources.module';
+import { CustomersModule } from './modules/customers/customers.module';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { ResourcesModule } from './modules/resources/resources.module';
     ServicePackagesModule,
     AddonsModule,
     ResourcesModule,
+    CustomersModule,
     RolePermissionModule,
     PlatformSettingsModule,
     BookingChannelModule,

@@ -2,10 +2,11 @@ model sms_customers {
   id                 String    @id @default(uuid()) @db.Uuid
   organizationId     String    @db.Uuid
   organization       sms_organizations @relation(fields: [organizationId], references: [id])
-  customerCode       String    @unique @db.VarChar(30)
+  customerCode       String    @db.VarChar(30)
   fullName           String    @db.VarChar(150)
   phoneCountryCode   String?   @db.VarChar(5)
   phoneNumber        String?   @db.VarChar(20)
+  phoneNormalized    String?   @db.VarChar(20)
   phoneVerifiedAt    DateTime?
   email              String?   @db.VarChar(150)
   emailVerifiedAt    DateTime?
@@ -33,8 +34,11 @@ model sms_customers {
   mergesAsSurvivor         sms_customerMergeLogs[] @relation("MergeSurvivor")
   mergesAsMerged           sms_customerMergeLogs?  @relation("MergedAway")
 
+  @@unique([organizationId, customerCode])
   @@unique([organizationId, userId])
   @@index([organizationId, phoneNumber])
   @@index([organizationId, email])
+  @@index([organizationId, deletedAt, status, createdAt])
+  @@index([organizationId, registeredBranchId, deletedAt, createdAt])
   @@map("sms_customers")
 }

@@ -69,7 +69,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       case 404:
         return 'NOT_FOUND';
       case 409:
-        return 'EMAIL_ALREADY_REGISTERED';
+        return 'CONFLICT';
       case 429:
         return 'RATE_LIMIT_EXCEEDED';
       default:
