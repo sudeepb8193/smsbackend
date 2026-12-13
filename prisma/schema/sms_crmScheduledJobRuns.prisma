@@ -1,0 +1,22 @@
+model sms_crmScheduledJobRuns {
+  id                String                         @id @default(uuid()) @db.Uuid
+  jobKey            String                         @db.VarChar(80)
+  runWindowKey      String                         @db.VarChar(40)
+  organizationId    String?                        @db.Uuid
+  organization      sms_organizations?             @relation(fields: [organizationId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  status            sms_crmScheduledJobRuns_status @default(running)
+  lockedByInstance  String                         @db.VarChar(120)
+  leaseToken        String                         @db.Uuid
+  fencingGeneration BigInt                         @default(1)
+  leaseExpiresAt    DateTime
+  attempts          Int                            @default(1)
+  lastCursorTs      DateTime?
+  lastCursorId      String?                        @db.Uuid
+  errorMessage      String?                        @db.VarChar(500)
+  startedAt         DateTime                       @default(now())
+  finishedAt        DateTime?
+
+  @@unique([jobKey, runWindowKey])
+  @@index([organizationId, jobKey, status])
+  @@map("sms_crmScheduledJobRuns")
+}

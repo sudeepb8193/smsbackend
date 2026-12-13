@@ -1,0 +1,23 @@
+model sms_customerFavorites {
+  id                    String                       @id @default(uuid()) @db.Uuid
+  organizationId        String                       @db.Uuid
+  organization          sms_organizations            @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  customerId            String                       @db.Uuid
+  customer              sms_customers                @relation(fields: [customerId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  favoriteType          sms_customerFavorites_type
+  serviceId             String?                      @db.Uuid
+  service               sms_services?                @relation(fields: [serviceId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  staffId               String?                      @db.Uuid
+  staff                 sms_staff?                   @relation(fields: [staffId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  source                sms_customerFavorites_source @default(manual)
+  bookingFrequencyCount Int                          @default(0) @db.SmallInt
+  confirmedAt           DateTime?
+  dismissedAt           DateTime?
+  createdById           String?                      @db.Uuid
+  createdBy             sms_users?                   @relation("FavoriteCreatedBy", fields: [createdById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt             DateTime                     @default(now())
+  updatedAt             DateTime                     @updatedAt
+
+  @@index([organizationId, customerId, favoriteType, source, dismissedAt])
+  @@map("sms_customerFavorites")
+}

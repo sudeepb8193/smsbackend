@@ -1,0 +1,22 @@
+model sms_m12RefundBackfillQuarantine {
+  id                String                                    @id @default(uuid()) @db.Uuid
+  organizationId    String                                    @db.Uuid
+  organization      sms_organizations                         @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  purchaseId        String                                    @db.Uuid
+  purchase          sms_customerPackagePurchases              @relation(fields: [purchaseId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  sourceAuditLogIds Json
+  detectedIssue     String                                    @db.VarChar(60)
+  rawRefundValue    String?                                   @db.Text
+  proposedResolution String                                   @db.VarChar(255)
+  reviewStatus      sms_m12RefundBackfillQuarantine_reviewStatus @default(pending_review)
+  resolvedById      String?                                   @db.Uuid
+  resolvedBy        sms_users?                                @relation("QuarantineResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  resolvedAt        DateTime?
+  resolutionNote    String?                                   @db.VarChar(500)
+  createdAt         DateTime                                  @default(now())
+  updatedAt         DateTime                                  @updatedAt
+
+  @@unique([purchaseId, organizationId])
+  @@index([organizationId, reviewStatus])
+  @@map("sms_m12RefundBackfillQuarantine")
+}

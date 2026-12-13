@@ -2,17 +2,28 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   Prisma,
   sms_activeInactive,
   sms_branches_status,
   sms_customerPackagePurchases_status,
+  sms_customerTimelineEvents_category,
+  sms_customerTimelineEvents_eventType,
+  sms_customerTimelineEvents_sensitivityTier,
   sms_servicePackages_usageLimitType,
   sms_servicePackages_validityType,
 } from '@prisma/client';
+import {
+  CUSTOMER_CRM_INGESTION_SERVICE,
+  type ICustomerCrmIngestionService,
+} from '../../../common/contracts/customer-crm-ingestion.contract';
+import { CommonMoneyUtil } from '../../../common/utils/common-money.util';
+import { acquireOrganizationCurrencyShareLock } from '../../../common/utils/org-currency-lock.util';
 import { PrismaService } from '../../../database/prisma.service';
 import type { AuthenticatedUser } from '../../../common/decorators/current-user.decorator';
 import { createPaginatedResponse } from '../../../common/utils/pagination.util';
@@ -49,6 +60,9 @@ export class PackagePurchaseService {
     private readonly auditService: PackageAuditService,
     private readonly branchAvailabilityService: PackageBranchAvailabilityService,
     private readonly expiryService: PackageExpiryService,
+    @Optional()
+    @Inject(CUSTOMER_CRM_INGESTION_SERVICE)
+    private readonly crmIngestion?: ICustomerCrmIngestionService,
   ) {}
 
   /**
@@ -116,6 +130,9 @@ export class PackagePurchaseService {
     const idempotencyKey = dto.idempotencyKey.trim();
 
     const runInTx = async (tx: Prisma.TransactionClient) => {
+      // 0. TC-22 Rank #1 Currency Share Lock (guarantees consistent org currency/decimals)
+      const orgCurrency = await acquireOrganizationCurrencyShareLock(tx, organizationId);
+
       // 1. Idempotency check
       const existingByKey = await tx.sms_customerPackagePurchases.findUnique({
         where: {
@@ -274,12 +291,21 @@ export class PackagePurchaseService {
         purchaseDateOnly,
       );
 
-      // 7. Determine frozen catalog price & paid amount in integer paise
+      // 7. Determine frozen catalog price & paid amount in organization currency minor units
       const catalogPriceDecimal = pkg.packagePriceAmount;
-      const paidDecimal =
+      const paidMinor =
         dto.pricePaidAmount !== undefined
-          ? new Prisma.Decimal(paiseToDecimalString(decimalToPaise(dto.pricePaidAmount)))
-          : catalogPriceDecimal;
+          ? CommonMoneyUtil.decimalToMinorUnits(
+              dto.pricePaidAmount,
+              orgCurrency.currencyDecimalPlaces,
+            )
+          : CommonMoneyUtil.decimalToMinorUnits(
+              catalogPriceDecimal,
+              orgCurrency.currencyDecimalPlaces,
+            );
+      const paidDecimal = new Prisma.Decimal(
+        CommonMoneyUtil.minorUnitsToDecimalString(paidMinor, orgCurrency.currencyDecimalPlaces),
+      );
 
       // 8. Resolve effective branch service price snapshot for each service via Module 11 contract
       const resolvedItems = await Promise.all(
@@ -402,16 +428,59 @@ export class PackagePurchaseService {
             packageNameSnapshot: pkg.name,
             catalogPriceSnapshot: catalogPriceDecimal.toString(),
             pricePaidAmount: paidDecimal.toString(),
+            currencyCode: orgCurrency.currencyCode,
+            currencyDecimalPlaces: orgCurrency.currencyDecimalPlaces,
             usageLimitType: pkg.usageLimitType,
             purchaseDate: formatDateOnly(purchaseDateOnly),
             expiryDate: formatDateOnly(expiryDateOnly),
             itemsSnapshotCount: resolvedItems.length,
-            isComplimentary: decimalToPaise(paidDecimal) === 0n,
+            isComplimentary: paidMinor === 0n,
           },
           ipAddress,
         },
         tx,
       );
+
+      await this.crmIngestion?.recordEventInTx(tx, {
+        organizationId,
+        customerId: customer.id,
+        branchId,
+        eventType: sms_customerTimelineEvents_eventType.package_purchased,
+        eventCategory: sms_customerTimelineEvents_category.packages,
+        sensitivityTier: sms_customerTimelineEvents_sensitivityTier.financial,
+        isPortalEligible: true,
+        eventSourceModule: 'service_packages',
+        sourceRecordId: purchaseId,
+        idempotencyKey: `m12:pkg_purchase:${purchaseId}`,
+        eventSummary:
+          paidMinor === 0n
+            ? `Received complimentary package "${pkg.name}"`
+            : `Purchased package "${pkg.name}"`,
+        eventAmount: paidDecimal,
+        currencyCode: orgCurrency.currencyCode,
+        currencyDecimalPlaces: orgCurrency.currencyDecimalPlaces,
+        metadata: {
+          packagePurchaseId: purchaseId,
+          packageId: pkg.id,
+          packageName: pkg.name,
+          isComplimentary: paidMinor === 0n,
+          invoiceId: dto.invoiceId ?? null,
+        },
+        occurredAt: new Date(),
+        actorUserId: user.id,
+        ...(dto.invoiceId == null && paidMinor > 0n
+          ? {
+              metricsDelta: {
+                currencyCode: orgCurrency.currencyCode,
+                currencyDecimalPlaces: orgCurrency.currencyDecimalPlaces,
+                grossSpendDeltaMinor: paidMinor,
+                netSpendDeltaMinor: paidMinor,
+                settledTxCountDelta: 1,
+                activePaidTxCountDelta: 1,
+              },
+            }
+          : {}),
+      });
 
       return { purchaseId, idempotentReplay: false };
     };
@@ -845,18 +914,51 @@ export class PackagePurchaseService {
     externalTx?: Prisma.TransactionClient,
     ipAddress?: string,
   ) {
+    const trimmedKey = dto.idempotencyKey.trim();
+
     const runInTx = async (tx: Prisma.TransactionClient) => {
+      // 0. TC-22 Rank #1 Currency Share Lock
+      const orgCurrency = await acquireOrganizationCurrencyShareLock(tx, organizationId);
+
+      // 1. TC-19 Cross-purchase idempotency conflict check
+      const conflictingKey = await tx.sms_customerPackagePurchases.findFirst({
+        where: {
+          organizationId,
+          cancellationIdempotencyKey: trimmedKey,
+          id: { not: purchaseId },
+        },
+        select: { id: true },
+      });
+      if (conflictingKey) {
+        throw new ConflictException({
+          code: 'IDEMPOTENCY_KEY_CONFLICT',
+          message: 'This cancellation idempotencyKey has already been used for a different package purchase',
+        });
+      }
+
       const locked = await tx.$queryRaw<
         Array<{
           id: string;
+          customerId: string;
+          branchId: string;
+          invoiceId: string | null;
+          packageNameSnapshot: string;
           status: sms_customerPackagePurchases_status;
           pricePaidAmount: Prisma.Decimal;
+          approvedRefundAmount: Prisma.Decimal | null;
+          refundCurrencyCode: string | null;
+          cancellationIdempotencyKey: string | null;
+          cancelledAt: Date | null;
+          cancellationReason: string | null;
           usageLimitType: sms_servicePackages_usageLimitType;
           purchaseDate: Date;
           expiryDate: Date;
         }>
       >`
-        SELECT "id", "status", "pricePaidAmount", "usageLimitType", "purchaseDate", "expiryDate"
+        SELECT "id", "customerId", "branchId", "invoiceId", "packageNameSnapshot",
+               "status", "pricePaidAmount", "approvedRefundAmount", "refundCurrencyCode",
+               "cancellationIdempotencyKey", "cancelledAt", "cancellationReason",
+               "usageLimitType", "purchaseDate", "expiryDate"
         FROM "sms_customerPackagePurchases"
         WHERE "id" = ${purchaseId}::uuid
           AND "organizationId" = ${organizationId}::uuid
@@ -868,12 +970,6 @@ export class PackagePurchaseService {
       }
 
       const purchase = locked[0];
-      if (purchase.status === sms_customerPackagePurchases_status.cancelled) {
-        throw new ConflictException({
-          code: 'PURCHASE_ALREADY_CANCELLED',
-          message: 'This package purchase has already been cancelled',
-        });
-      }
 
       const [items, logs, timezone] = await Promise.all([
         tx.sms_customerPackagePurchaseItems.findMany({
@@ -912,27 +1008,98 @@ export class PackagePurchaseService {
         ),
       });
 
-      const maxRefundablePaise = BigInt(settlement.maxRefundablePaise);
-      const requestedRefundPaise =
-        dto.refundAmount !== undefined ? decimalToPaise(dto.refundAmount) : maxRefundablePaise;
+      if (purchase.status === sms_customerPackagePurchases_status.cancelled) {
+        if (
+          purchase.cancellationIdempotencyKey &&
+          purchase.cancellationIdempotencyKey === trimmedKey
+        ) {
+          const storedRefundMinor = CommonMoneyUtil.decimalToMinorUnits(
+            purchase.approvedRefundAmount ?? 0,
+            orgCurrency.currencyDecimalPlaces,
+          );
+          if (dto.refundAmount !== undefined) {
+            const requestedReplayMinor = CommonMoneyUtil.decimalToMinorUnits(
+              dto.refundAmount,
+              orgCurrency.currencyDecimalPlaces,
+            );
+            if (requestedReplayMinor !== storedRefundMinor) {
+              throw new ConflictException({
+                code: 'IDEMPOTENCY_KEY_CONFLICT',
+                message: 'Idempotency key replay payload mismatch on refundAmount',
+              });
+            }
+          }
+          return {
+            purchaseId,
+            status: 'cancelled',
+            approvedRefundAmount: CommonMoneyUtil.minorUnitsToNumber(
+              storedRefundMinor,
+              orgCurrency.currencyDecimalPlaces,
+            ),
+            refundCurrencyCode: purchase.refundCurrencyCode,
+            cancelledAt: purchase.cancelledAt,
+            cancellationReason: purchase.cancellationReason,
+            settlement,
+            idempotentReplay: true,
+          };
+        }
 
-      if (requestedRefundPaise > maxRefundablePaise) {
-        throw new BadRequestException({
-          code: 'REFUND_EXCEEDS_SETTLEMENT_CAP',
-          message: `Requested refund amount (${paiseToAmount(requestedRefundPaise)}) exceeds maximum unconsumed refundable value (${paiseToAmount(maxRefundablePaise)})`,
+        throw new ConflictException({
+          code: 'PURCHASE_ALREADY_CANCELLED',
+          message: 'This package purchase has already been cancelled',
         });
       }
 
+      const maxRefundableMinor = CommonMoneyUtil.decimalToMinorUnits(
+        settlement.maxRefundableAmount,
+        orgCurrency.currencyDecimalPlaces,
+      );
+      const paidMinor = CommonMoneyUtil.decimalToMinorUnits(
+        purchase.pricePaidAmount,
+        orgCurrency.currencyDecimalPlaces,
+      );
+      const requestedRefundMinor =
+        dto.refundAmount !== undefined
+          ? CommonMoneyUtil.decimalToMinorUnits(
+              dto.refundAmount,
+              orgCurrency.currencyDecimalPlaces,
+            )
+          : maxRefundableMinor;
+
+      if (requestedRefundMinor > maxRefundableMinor) {
+        throw new BadRequestException({
+          code: 'REFUND_EXCEEDS_SETTLEMENT_CAP',
+          message: `Requested refund amount (${CommonMoneyUtil.minorUnitsToDecimalString(requestedRefundMinor, orgCurrency.currencyDecimalPlaces)}) exceeds maximum unconsumed refundable value (${CommonMoneyUtil.minorUnitsToDecimalString(maxRefundableMinor, orgCurrency.currencyDecimalPlaces)})`,
+        });
+      }
+
+      const refundDecimalString = CommonMoneyUtil.minorUnitsToDecimalString(
+        requestedRefundMinor,
+        orgCurrency.currencyDecimalPlaces,
+      );
       const now = new Date();
-      await tx.sms_customerPackagePurchases.update({
-        where: { id: purchaseId },
-        data: {
-          status: sms_customerPackagePurchases_status.cancelled,
-          cancelledAt: now,
-          cancelledById: user.id,
-          cancellationReason: dto.reason.trim(),
-        },
-      });
+      try {
+        await tx.sms_customerPackagePurchases.update({
+          where: { id: purchaseId },
+          data: {
+            status: sms_customerPackagePurchases_status.cancelled,
+            cancelledAt: now,
+            cancelledById: user.id,
+            cancellationReason: dto.reason.trim(),
+            approvedRefundAmount: new Prisma.Decimal(refundDecimalString),
+            refundCurrencyCode: orgCurrency.currencyCode,
+            cancellationIdempotencyKey: trimmedKey,
+          },
+        });
+      } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          throw new ConflictException({
+            code: 'IDEMPOTENCY_KEY_CONFLICT',
+            message: 'Concurrent cancellation idempotency key conflict',
+          });
+        }
+        throw err;
+      }
 
       await this.auditService.record(
         {
@@ -944,7 +1111,12 @@ export class PackagePurchaseService {
           newValue: {
             status: 'cancelled',
             reason: dto.reason.trim(),
-            approvedRefundAmount: paiseToAmount(requestedRefundPaise),
+            approvedRefundAmount: CommonMoneyUtil.minorUnitsToNumber(
+              requestedRefundMinor,
+              orgCurrency.currencyDecimalPlaces,
+            ),
+            refundCurrencyCode: orgCurrency.currencyCode,
+            cancellationIdempotencyKey: trimmedKey,
             maxRefundableAmount: settlement.maxRefundableAmount,
             consumedValueAmount: settlement.consumedValueAmount,
           },
@@ -953,11 +1125,79 @@ export class PackagePurchaseService {
         tx,
       );
 
+      // Module 16 CRM Timeline: preserve historical package_purchased row unvoided; emit package_cancelled
+      await this.crmIngestion?.recordEventInTx(tx, {
+        organizationId,
+        customerId: purchase.customerId,
+        branchId: purchase.branchId,
+        eventType: sms_customerTimelineEvents_eventType.package_cancelled,
+        eventCategory: sms_customerTimelineEvents_category.packages,
+        sensitivityTier: sms_customerTimelineEvents_sensitivityTier.operational,
+        isPortalEligible: true,
+        eventSourceModule: 'service_packages',
+        sourceRecordId: purchaseId,
+        idempotencyKey: `m12:pkg_cancel:${purchaseId}`,
+        eventSummary: `Cancelled package "${purchase.packageNameSnapshot}"`,
+        metadata: {
+          packagePurchaseId: purchaseId,
+          packageName: purchase.packageNameSnapshot,
+          reason: dto.reason.trim(),
+        },
+        occurredAt: now,
+        actorUserId: user.id,
+      });
+
+      if (requestedRefundMinor > 0n) {
+        const isFullRefund = paidMinor > 0n && requestedRefundMinor === paidMinor;
+        await this.crmIngestion?.recordEventInTx(tx, {
+          organizationId,
+          customerId: purchase.customerId,
+          branchId: purchase.branchId,
+          eventType: sms_customerTimelineEvents_eventType.refund_issued,
+          eventCategory: sms_customerTimelineEvents_category.payments,
+          sensitivityTier: sms_customerTimelineEvents_sensitivityTier.financial,
+          isPortalEligible: true,
+          eventSourceModule: 'service_packages',
+          sourceRecordId: purchaseId,
+          idempotencyKey: `m12:pkg_cancel_refund:${purchaseId}`,
+          eventSummary: `Package refund approved for "${purchase.packageNameSnapshot}"`,
+          eventAmount: refundDecimalString,
+          currencyCode: orgCurrency.currencyCode,
+          currencyDecimalPlaces: orgCurrency.currencyDecimalPlaces,
+          metadata: {
+            packagePurchaseId: purchaseId,
+            packageName: purchase.packageNameSnapshot,
+            isFullRefund,
+            invoiceId: purchase.invoiceId,
+          },
+          occurredAt: now,
+          actorUserId: user.id,
+          ...(purchase.invoiceId == null
+            ? {
+                metricsDelta: {
+                  currencyCode: orgCurrency.currencyCode,
+                  currencyDecimalPlaces: orgCurrency.currencyDecimalPlaces,
+                  refundedDeltaMinor: requestedRefundMinor,
+                  netSpendDeltaMinor: -requestedRefundMinor,
+                  activePaidTxCountDelta: isFullRefund ? -1 : 0,
+                },
+              }
+            : {}),
+        });
+      }
+
       return {
         purchaseId,
         status: 'cancelled',
-        approvedRefundAmount: paiseToAmount(requestedRefundPaise),
+        approvedRefundAmount: CommonMoneyUtil.minorUnitsToNumber(
+          requestedRefundMinor,
+          orgCurrency.currencyDecimalPlaces,
+        ),
+        refundCurrencyCode: orgCurrency.currencyCode,
+        cancelledAt: now,
+        cancellationReason: dto.reason.trim(),
         settlement,
+        idempotentReplay: false,
       };
     };
 

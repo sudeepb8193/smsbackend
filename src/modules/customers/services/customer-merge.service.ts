@@ -1,10 +1,16 @@
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import {
+  CUSTOMER_CRM_MERGE_PARTICIPANT,
+  type ICustomerMergeParticipant,
+} from '../../../common/contracts/customer-crm-ingestion.contract';
 import { PrismaService } from '../../../database/prisma.service';
 import { ResourceAccessHelper } from '../../resources/utils/resource-access.util';
 import { MergeCustomersDto } from '../dto/merge-customer.dto';
@@ -17,7 +23,12 @@ const MAX_MERGE_TX_RETRIES = 3;
 
 @Injectable()
 export class CustomerMergeService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    @Inject(CUSTOMER_CRM_MERGE_PARTICIPANT)
+    private readonly crmMergeParticipant?: ICustomerMergeParticipant,
+  ) {}
 
   private async fetchCustomerForMerge(
     prismaOrTx: any,
@@ -445,6 +456,15 @@ export class CustomerMergeService {
           },
           ipAddress,
         );
+
+        await this.crmMergeParticipant?.onCustomerMergeInTx(tx, {
+          organizationId: ctx.organizationId,
+          survivingCustomerId: surviving.id,
+          mergedCustomerId: merged.id,
+          mergedById: ctx.userId,
+          mergedAt: now,
+          mergeLogId: mergeLog.id,
+        });
 
         return {
           alreadyProcessed: false,

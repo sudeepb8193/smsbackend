@@ -41,7 +41,9 @@ model sms_staff {
   staffLeaveRequests             sms_staffLeaveRequests[]
   customerPreferencesPreferred   sms_customerPreferences[]
   customerPackageUsageLogs       sms_customerPackageUsageLogs[]
+  customerFavorites              sms_customerFavorites[]
 
+  @@unique([id, organizationId])
   @@index([homeBranchId, employmentStatus])
   @@index([organizationId, createdAt])
   @@index([organizationId, homeBranchId, employmentStatus])

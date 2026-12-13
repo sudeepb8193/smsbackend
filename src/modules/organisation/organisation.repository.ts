@@ -1,11 +1,13 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { createPaginatedResponse } from '../../common/utils/pagination.util';
 import { PrismaService } from '../../database/prisma.service';
+import { enforceCurrencyImmutabilityOnUpdate } from '../../common/utils/org-currency-lock.util';
 import { QueryOrganisationDto } from './dto/query-organisation.dto';
 import { CreateOrganisationDto } from './dto/create-organisation.dto';
 import { UpdateOrganisationDto } from './dto/update-organisation.dto';
 import { UpdateOrganisationSetupDto } from './dto/update-organisation-setup.dto';
 import { seedDefaultResourceTypesForOrg } from '../resources/constants/default-resource-types';
+import { seedDefaultSystemSegmentsForOrg } from '../customers-crm/constants/default-system-segments';
 import {
   sms_organizationAddresses_addressType,
   sms_organizationContacts_contactType,
@@ -238,6 +240,13 @@ export class OrganisationRepository {
         select: { name: true, slug: true, status: true },
       });
       if (!existing) return null;
+
+      await enforceCurrencyImmutabilityOnUpdate(
+        tx,
+        id,
+        dto.settings.currencyCode,
+        dto.settings.currencyDecimalPlaces,
+      );
 
       const primaryContact = dto.contacts.find(
         (contact) => contact.contactType === 'primary',
@@ -653,6 +662,14 @@ export class OrganisationRepository {
       // 7b. Seed default Module 14 resource types for the new organization
       await seedDefaultResourceTypesForOrg(tx, org.id);
 
+      // 7c. Seed default Module 16 CRM system segments (D16-03)
+      await seedDefaultSystemSegmentsForOrg(
+        tx,
+        org.id,
+        data.settingsData?.currencyCode || 'INR',
+        owner.id,
+      );
+
       // 8. Create Audit Log
       await tx.sms_auditLogs.create({
         data: {
@@ -690,6 +707,16 @@ export class OrganisationRepository {
     },
   ) {
     return this.prisma.$transaction(async (tx) => {
+      // TC-22 Rank #1 Currency Immutability Lock BEFORE any writes when currency changes
+      if (data.settingsData?.currencyCode || data.settingsData?.currencyDecimalPlaces !== undefined) {
+        await enforceCurrencyImmutabilityOnUpdate(
+          tx,
+          id,
+          data.settingsData.currencyCode,
+          data.settingsData.currencyDecimalPlaces,
+        );
+      }
+
       // 1. Update Organisation
       const org = await tx.sms_organizations.update({
         where: { id },

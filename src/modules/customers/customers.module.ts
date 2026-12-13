@@ -18,6 +18,6 @@ import { CustomersService } from './services/customers.service';
     CustomerSubresourcesService,
     CustomerMergeService,
   ],
-  exports: [CustomersService, CustomerSubresourcesService],
+  exports: [CustomersService, CustomerSubresourcesService, TenantCustomerAccessGuard],
 })
 export class CustomersModule {}

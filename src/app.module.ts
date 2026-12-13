@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -24,6 +25,7 @@ import { ServicePackagesModule } from './modules/service-packages/service-packag
 import { AddonsModule } from './modules/addons/addons.module';
 import { ResourcesModule } from './modules/resources/resources.module';
 import { CustomersModule } from './modules/customers/customers.module';
+import { CustomersCrmModule } from './modules/customers-crm/customers-crm.module';
 
 @Module({
   imports: [
@@ -31,6 +33,7 @@ import { CustomersModule } from './modules/customers/customers.module';
       isGlobal: true,
       envFilePath: '.env',
     }),
+    ScheduleModule.forRoot(),
     PrismaModule,
     AuthModule,
     UserModule,
@@ -47,6 +50,7 @@ import { CustomersModule } from './modules/customers/customers.module';
     AddonsModule,
     ResourcesModule,
     CustomersModule,
+    CustomersCrmModule,
     RolePermissionModule,
     PlatformSettingsModule,
     BookingChannelModule,

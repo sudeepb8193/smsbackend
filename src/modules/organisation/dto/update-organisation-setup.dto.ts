@@ -218,8 +218,9 @@ export class OrganisationSetupSettingsDto {
   currencySymbolPosition!: string;
 
   @IsInt()
-  @Min(0)
-  @Max(3)
+  @IsIn([0, 2], {
+    message: 'currencyDecimalPlaces must be either 0 or 2 (3-decimal currencies are not yet supported)',
+  })
   currencyDecimalPlaces!: number;
 
   @IsString()

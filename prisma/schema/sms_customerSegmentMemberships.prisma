@@ -1,0 +1,18 @@
+model sms_customerSegmentMemberships {
+  id             String               @id @default(uuid()) @db.Uuid
+  organizationId String               @db.Uuid
+  organization   sms_organizations    @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  segmentId      String               @db.Uuid
+  segment        sms_customerSegments @relation(fields: [segmentId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Cascade)
+  customerId     String               @db.Uuid
+  customer       sms_customers        @relation(fields: [customerId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  isSnapshot     Boolean              @default(false)
+  addedById      String?              @db.Uuid
+  addedBy        sms_users?           @relation("SegmentMembershipAddedBy", fields: [addedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  addedAt        DateTime             @default(now())
+
+  @@unique([segmentId, customerId])
+  @@index([organizationId, customerId])
+  @@index([organizationId, segmentId, addedAt(sort: Desc)])
+  @@map("sms_customerSegmentMemberships")
+}

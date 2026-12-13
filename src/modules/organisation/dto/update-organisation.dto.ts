@@ -6,6 +6,8 @@ import {
   IsInt,
   Min,
   IsDateString,
+  Length,
+  Matches,
 } from 'class-validator';
 import { BusinessTypeEnum, OrganisationStatusEnum, OperatingModeEnum } from './create-organisation.dto';
 
@@ -82,8 +84,10 @@ export class UpdateOrganisationDto {
   @IsOptional()
   registrationNumber?: string;
 
-  @IsString()
   @IsOptional()
+  @IsString()
+  @Length(3, 3)
+  @Matches(/^[A-Z]{3}$/, { message: 'currency must be a 3-letter uppercase ISO currency code' })
   currency?: string;
 
   @IsString()

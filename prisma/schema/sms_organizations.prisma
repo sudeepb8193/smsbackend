@@ -54,6 +54,13 @@ model sms_organizations {
   resources             sms_resources[]
   customers             sms_customers[]
   customerTags          sms_customerTags[]
+  customerTimelineEvents      sms_customerTimelineEvents[]
+  customerFavorites           sms_customerFavorites[]
+  customerSegments            sms_customerSegments[]
+  customerSegmentMemberships  sms_customerSegmentMemberships[]
+  customerLifetimeMetrics     sms_customerLifetimeMetrics[]
+  crmScheduledJobRuns         sms_crmScheduledJobRuns[]
+  m12RefundBackfillQuarantines sms_m12RefundBackfillQuarantine[]
 
   @@index([status])
   @@index([code])
