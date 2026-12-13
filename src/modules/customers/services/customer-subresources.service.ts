@@ -2,10 +2,21 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import {
+  Prisma,
+  sms_customerTimelineEvents_category,
+  sms_customerTimelineEvents_eventType,
+  sms_customerTimelineEvents_sensitivityTier,
+} from '@prisma/client';
+import {
+  CUSTOMER_CRM_INGESTION_SERVICE,
+  type ICustomerCrmIngestionService,
+} from '../../../common/contracts/customer-crm-ingestion.contract';
 import { PrismaService } from '../../../database/prisma.service';
 import { ResourceAccessHelper } from '../../resources/utils/resource-access.util';
 import {
@@ -31,7 +42,12 @@ const MAX_ADDRESSES_PER_CUSTOMER = 10;
 
 @Injectable()
 export class CustomerSubresourcesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    @Inject(CUSTOMER_CRM_INGESTION_SERVICE)
+    private readonly crmIngestion?: ICustomerCrmIngestionService,
+  ) {}
 
   private async getActiveCustomerOrThrow(
     prismaOrTx: any,
@@ -552,6 +568,32 @@ export class CustomerSubresourcesService {
         ipAddress,
       );
 
+      await this.crmIngestion?.recordEventInTx(tx, {
+        organizationId: ctx.organizationId,
+        customerId: customer.id,
+        branchId: customer.registeredBranchId,
+        eventType: sms_customerTimelineEvents_eventType.note_added,
+        eventCategory: sms_customerTimelineEvents_category.notes_tags,
+        sensitivityTier:
+          visibility === 'managers_only'
+            ? sms_customerTimelineEvents_sensitivityTier.managers_only
+            : sms_customerTimelineEvents_sensitivityTier.operational,
+        isPortalEligible: false,
+        eventSourceModule: 'customers',
+        sourceRecordId: note.id,
+        idempotencyKey: `m15:note:${note.id}`,
+        eventSummary:
+          visibility === 'managers_only'
+            ? 'Confidential manager note recorded'
+            : `Staff note added: ${note.noteText.slice(0, 120)}${note.noteText.length > 120 ? '...' : ''}`,
+        metadata:
+          visibility === 'managers_only'
+            ? { noteId: note.id, visibility }
+            : { noteId: note.id, visibility },
+        occurredAt: note.createdAt,
+        actorUserId: ctx.userId,
+      });
+
       return note;
     });
   }
@@ -667,6 +709,23 @@ export class CustomerSubresourcesService {
           { customerId: customer.id, tagId: tag.id, tagName: tag.tagName },
           ipAddress,
         );
+
+        await this.crmIngestion?.recordEventInTx(tx, {
+          organizationId: ctx.organizationId,
+          customerId: customer.id,
+          branchId: customer.registeredBranchId,
+          eventType: sms_customerTimelineEvents_eventType.tag_added,
+          eventCategory: sms_customerTimelineEvents_category.notes_tags,
+          sensitivityTier: sms_customerTimelineEvents_sensitivityTier.internal_profile,
+          isPortalEligible: false,
+          eventSourceModule: 'customers',
+          sourceRecordId: tag.id,
+          idempotencyKey: `m15:tag:${tag.id}`,
+          eventSummary: `Tag assigned: ${tag.tagName}`,
+          metadata: { tagId: tag.id, tagName: tag.tagName, tagColor: tag.tagColor },
+          occurredAt: tag.addedAt,
+          actorUserId: ctx.userId,
+        });
 
         return tag;
       } catch (err: any) {

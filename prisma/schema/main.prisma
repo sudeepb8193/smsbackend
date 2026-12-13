@@ -435,3 +435,75 @@ enum sms_customerNotes_visibility {
   all_staff
   managers_only
 }
+
+// ---- Module 12 / 16: Refund Backfill Quarantine ----
+enum sms_m12RefundBackfillQuarantine_reviewStatus {
+  pending_review
+  resolved
+  dismissed
+}
+
+// ---- Module 16: Customer CRM ----
+enum sms_customerTimelineEvents_eventType {
+  appointment_booked
+  appointment_completed
+  appointment_cancelled
+  appointment_no_show
+  service_delivered
+  invoice_generated
+  payment_received
+  refund_issued
+  refund_reversed
+  package_purchased
+  package_redeemed
+  package_cancelled
+  package_redemption_reversed
+  membership_purchased
+  loyalty_points_earned
+  loyalty_points_redeemed
+  note_added
+  tag_added
+  review_submitted
+  feedback_submitted
+  profile_merged
+}
+
+enum sms_customerTimelineEvents_category {
+  bookings
+  services
+  payments
+  packages
+  loyalty
+  notes_tags
+  reviews
+  profile
+}
+
+enum sms_customerTimelineEvents_sensitivityTier {
+  operational
+  financial
+  managers_only
+  internal_profile
+}
+
+enum sms_customerFavorites_type {
+  service
+  staff
+}
+
+enum sms_customerFavorites_source {
+  manual
+  auto_suggested
+}
+
+enum sms_customerSegments_type {
+  manual
+  dynamic_rule
+}
+
+enum sms_crmScheduledJobRuns_status {
+  running
+  succeeded
+  failed
+  failed_exhausted
+}

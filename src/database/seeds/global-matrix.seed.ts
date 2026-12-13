@@ -263,8 +263,8 @@ export const GLOBAL_MATRIX_MODULES: ModuleMatrixDefinition[] = [
     phase: 'Phase 5 — Customer / CRM',
     moduleCode: 'customer-crm',
     moduleLabel: 'Customer CRM',
-    description: 'Client preferences, treatment notes, formulas, and history',
-    accessMatrix: { SA: 'F', BM: 'V', FD: 'M', ST: 'V', IM: null, AC: null, MK: 'M', CU: null },
+    description: 'Client timeline, favorites, dynamic segmentation, and lifetime value rollups',
+    accessMatrix: { SA: 'F', BM: 'V', FD: 'V', ST: 'V', IM: null, AC: 'V', MK: 'E', CU: null },
   },
   {
     number: 17,
@@ -692,6 +692,7 @@ export async function seedGlobalMatrixPermissions(prisma: PrismaClient): Promise
   let registeredCount = 0;
 
   for (const mod of GLOBAL_MATRIX_MODULES) {
+    if (mod.moduleCode === 'customer-crm') continue;
     for (const action of allActions) {
       const permissionKey = `${mod.moduleCode}.${action}`;
       const actionLabel = action.charAt(0).toUpperCase() + action.slice(1);

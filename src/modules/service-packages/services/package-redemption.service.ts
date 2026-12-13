@@ -2,16 +2,25 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   Prisma,
   sms_branches_status,
   sms_customerPackagePurchases_status,
+  sms_customerTimelineEvents_category,
+  sms_customerTimelineEvents_eventType,
+  sms_customerTimelineEvents_sensitivityTier,
   sms_servicePackages_usageLimitType,
   sms_services_status,
 } from '@prisma/client';
+import {
+  CUSTOMER_CRM_INGESTION_SERVICE,
+  type ICustomerCrmIngestionService,
+} from '../../../common/contracts/customer-crm-ingestion.contract';
 import { PrismaService } from '../../../database/prisma.service';
 import type { AuthenticatedUser } from '../../../common/decorators/current-user.decorator';
 import {
@@ -35,6 +44,9 @@ export class PackageRedemptionService {
     private readonly auditService: PackageAuditService,
     private readonly branchAvailabilityService: PackageBranchAvailabilityService,
     private readonly expiryService: PackageExpiryService,
+    @Optional()
+    @Inject(CUSTOMER_CRM_INGESTION_SERVICE)
+    private readonly crmIngestion?: ICustomerCrmIngestionService,
   ) {}
 
   /**
@@ -631,6 +643,30 @@ export class PackageRedemptionService {
         tx,
       );
 
+      await this.crmIngestion?.recordEventInTx(tx, {
+        organizationId,
+        customerId: purchase.customerId,
+        branchId: redeemingBranchId,
+        eventType: sms_customerTimelineEvents_eventType.package_redeemed,
+        eventCategory: sms_customerTimelineEvents_category.packages,
+        sensitivityTier: sms_customerTimelineEvents_sensitivityTier.operational,
+        isPortalEligible: true,
+        eventSourceModule: 'service_packages',
+        sourceRecordId: createdLog.id,
+        idempotencyKey: `m12:pkg_redeem:${createdLog.id}`,
+        eventSummary: `Redeemed ${quantityUsed} session(s) of "${targetItem.serviceNameSnapshot}" from "${purchase.packageNameSnapshot}"`,
+        metadata: {
+          packagePurchaseId: purchaseId,
+          packageName: purchase.packageNameSnapshot,
+          usageLogId: createdLog.id,
+          serviceId: dto.serviceId,
+          serviceName: targetItem.serviceNameSnapshot,
+          quantityUsed,
+        },
+        occurredAt: createdLog.usedAt,
+        actorUserId: user.id,
+      });
+
       return { usageLog: createdLog, idempotentReplay: false };
     };
 
@@ -706,13 +742,15 @@ export class PackageRedemptionService {
       const locked = await tx.$queryRaw<
         Array<{
           id: string;
+          customerId: string;
           branchId: string;
+          packageNameSnapshot: string;
           status: sms_customerPackagePurchases_status;
           expiryDate: Date;
           usageLimitType: sms_servicePackages_usageLimitType;
         }>
       >`
-        SELECT "id", "branchId", "status", "expiryDate", "usageLimitType"
+        SELECT "id", "customerId", "branchId", "packageNameSnapshot", "status", "expiryDate", "usageLimitType"
         FROM "sms_customerPackagePurchases"
         WHERE "id" = ${purchaseId}::uuid
           AND "organizationId" = ${organizationId}::uuid
@@ -842,6 +880,40 @@ export class PackageRedemptionService {
         },
         tx,
       );
+
+      await this.crmIngestion?.markSourceEventVoidedInTx(tx, {
+        organizationId,
+        eventSourceModule: 'service_packages',
+        sourceRecordId: usageLog.id,
+        eventType: sms_customerTimelineEvents_eventType.package_redeemed,
+        voidedAt: now,
+        voidReason: dto.reason.trim(),
+        actorUserId: user.id,
+      });
+
+      await this.crmIngestion?.recordEventInTx(tx, {
+        organizationId,
+        customerId: purchase.customerId,
+        branchId: usageLog.branchId,
+        eventType: sms_customerTimelineEvents_eventType.package_redemption_reversed,
+        eventCategory: sms_customerTimelineEvents_category.packages,
+        sensitivityTier: sms_customerTimelineEvents_sensitivityTier.operational,
+        isPortalEligible: true,
+        eventSourceModule: 'service_packages',
+        sourceRecordId: usageLog.id,
+        idempotencyKey: `m12:pkg_redeem_rev:${usageLog.id}`,
+        eventSummary: `Reversed redemption of ${usageLog.quantityUsed} session(s) from "${purchase.packageNameSnapshot}"`,
+        metadata: {
+          packagePurchaseId: purchaseId,
+          packageName: purchase.packageNameSnapshot,
+          usageLogId: usageLog.id,
+          serviceId: usageLog.serviceId,
+          quantityUsed: usageLog.quantityUsed,
+          reason: dto.reason.trim(),
+        },
+        occurredAt: now,
+        actorUserId: user.id,
+      });
 
       return {
         usageLogId: usageLog.id,

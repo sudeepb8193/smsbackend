@@ -32,7 +32,9 @@ model sms_services {
   customerPackagePurchaseItems  sms_customerPackagePurchaseItems[]
   customerPackageUsageLogs      sms_customerPackageUsageLogs[]
   addonServiceMappings          sms_addonServiceMappings[]
+  customerFavorites             sms_customerFavorites[]
 
+  @@unique([id, organizationId])
   @@unique([organizationId, slug])
   @@index([categoryId, status])
   @@index([organizationId, status])

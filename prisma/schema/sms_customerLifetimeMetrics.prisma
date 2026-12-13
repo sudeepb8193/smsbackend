@@ -1,0 +1,31 @@
+model sms_customerLifetimeMetrics {
+  id                         String            @id @default(uuid()) @db.Uuid
+  organizationId             String            @db.Uuid
+  organization               sms_organizations @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  customerId                 String            @db.Uuid
+  customer                   sms_customers     @relation(fields: [customerId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  currencyCode               String            @default("INR") @db.Char(3)
+  currencyDecimalPlaces      Int               @default(2) @db.SmallInt
+  firstVisitDate             DateTime?         @db.Date
+  lastVisitDate              DateTime?         @db.Date
+  totalVisits                Int               @default(0)
+  totalAppointmentsCompleted Int               @default(0)
+  totalAppointmentsCancelled Int               @default(0)
+  totalAppointmentsNoShow    Int               @default(0)
+  grossSpendAmount           Decimal           @default(0) @db.Decimal(12, 2)
+  totalRefundedAmount        Decimal           @default(0) @db.Decimal(12, 2)
+  totalSpendAmount           Decimal           @default(0) @db.Decimal(12, 2)
+  settledFinancialTxCount    Int               @default(0)
+  activePaidTxCount          Int               @default(0)
+  averageTicketAmount        Decimal           @default(0) @db.Decimal(12, 2)
+  ltvScore                   Decimal?          @db.Decimal(10, 2)
+  lastRecalculatedAt         DateTime          @default(now())
+  createdAt                  DateTime          @default(now())
+  updatedAt                  DateTime          @updatedAt
+
+  @@unique([customerId, organizationId])
+  @@index([organizationId, ltvScore(sort: Desc)])
+  @@index([organizationId, totalSpendAmount(sort: Desc)])
+  @@index([organizationId, lastVisitDate])
+  @@map("sms_customerLifetimeMetrics")
+}

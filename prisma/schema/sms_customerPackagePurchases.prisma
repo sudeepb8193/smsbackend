@@ -18,19 +18,23 @@ model sms_customerPackagePurchases {
   validityDaysSnapshot Int?                                @db.SmallInt
   purchaseDate         DateTime                            @db.Date
   expiryDate           DateTime                            @db.Date
-  status               sms_customerPackagePurchases_status @default(active)
-  idempotencyKey       String                              @db.VarChar(120)
-  recordedById         String?                             @db.Uuid
-  recordedBy           sms_users?                          @relation("PackagePurchaseRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  cancelledAt          DateTime?
-  cancelledById        String?                             @db.Uuid
-  cancelledBy          sms_users?                          @relation("PackagePurchaseCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  cancellationReason   String?                             @db.VarChar(255)
-  createdAt            DateTime                            @default(now())
-  updatedAt            DateTime                            @updatedAt
+  status                      sms_customerPackagePurchases_status @default(active)
+  idempotencyKey              String                              @db.VarChar(120)
+  cancellationIdempotencyKey  String?                             @db.VarChar(120)
+  recordedById                String?                             @db.Uuid
+  recordedBy                  sms_users?                          @relation("PackagePurchaseRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  cancelledAt                 DateTime?
+  cancelledById               String?                             @db.Uuid
+  cancelledBy                 sms_users?                          @relation("PackagePurchaseCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  cancellationReason          String?                             @db.VarChar(255)
+  approvedRefundAmount        Decimal?                            @db.Decimal(10, 2)
+  refundCurrencyCode          String?                             @db.Char(3)
+  createdAt                   DateTime                            @default(now())
+  updatedAt                   DateTime                            @updatedAt
 
   purchaseItems            sms_customerPackagePurchaseItems[]
   customerPackageUsageLogs sms_customerPackageUsageLogs[]
+  refundBackfillQuarantine sms_m12RefundBackfillQuarantine?
 
   @@unique([id, organizationId])
   @@unique([organizationId, idempotencyKey])

@@ -28,6 +28,7 @@ export interface CustomerRoleContext {
   canManageMarketingOptOutOnly: boolean;
   allowedBranchIds: string[];
   hasAllBranchMutationAccess: boolean;
+  permissionKeys?: string[];
 }
 
 export class BranchScopeHelper {
@@ -169,6 +170,7 @@ export class BranchScopeHelper {
         isMarketingManager && !hasPerm('customers.update'),
       allowedBranchIds,
       hasAllBranchMutationAccess,
+      permissionKeys: Array.from(permMap.keys()),
     };
   }
 

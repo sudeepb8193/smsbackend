@@ -159,6 +159,12 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'customers.merge',
       'customers.notes_managers_only',
       'customers.tags_manage',
+      // Module 16: Customer CRM (Branch Manager)
+      'customer_crm.timeline_view',
+      'customer_crm.favorites_view',
+      'customer_crm.favorites_manage',
+      'customer_crm.segments_view',
+      'customer_crm.metrics_view',
       'billing.view',
       'billing.create',
       'billing.edit',
@@ -184,6 +190,11 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'customers.create',
       'customers.update',
       'customers.tags_manage',
+      // Module 16: Customer CRM (Front Desk)
+      'customer_crm.timeline_view',
+      'customer_crm.favorites_view',
+      'customer_crm.favorites_manage',
+      'customer_crm.metrics_view',
       'services.view',
       // Module 12: Service Package Management (Front Desk)
       'service_packages.view',
@@ -230,6 +241,9 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
     permissionKeys: [
       'appointments.view',
       'customers.view',
+      // Module 16: Customer CRM (Service Staff: operational timeline + view favorites only)
+      'customer_crm.timeline_view',
+      'customer_crm.favorites_view',
       'services.view',
       // Module 12: Service Package Management (Service Staff eligibility check only)
       'service_packages.redeem_eligibility',
@@ -297,6 +311,9 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'organizations.view',
       'branches.view',
       'customers.view',
+      // Module 16: Customer CRM (Accountant: financial timeline events & metrics read-only)
+      'customer_crm.timeline_view',
+      'customer_crm.metrics_view',
       // Module 05: Basic staff directory and employment history view
       'staff.view',
       'staff_employment.view',
@@ -337,6 +354,14 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'customers.view',
       'customers.export',
       'customers.tags_manage',
+      // Module 16: Customer CRM (Marketing Manager: segmentation + metrics, NO segment deletion, NO confidential notes)
+      'customer_crm.timeline_view',
+      'customer_crm.segments_view',
+      'customer_crm.segments_create',
+      'customer_crm.segments_update',
+      'customer_crm.segments_recalculate',
+      'customer_crm.segments_members_manage',
+      'customer_crm.metrics_view',
       'services.view',
       // Module 06: Staff specialty/designation and verified skills visibility for promotions
       'staff_designation.view',
@@ -366,11 +391,16 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       // Module 15: Customer portal own profile view & update ONLY
       'customers.customer_view',
       'customers.customer_update',
+      // Module 16: Customer portal own CRM timeline & favorites ONLY
+      'customer_crm.customer_view',
+      'customer_crm.customer_update',
     ],
     permissionScopes: {
       'service_packages.customer_view': sms_rolePermissions_scope.all_branches,
       'customers.customer_view': sms_rolePermissions_scope.all_branches,
       'customers.customer_update': sms_rolePermissions_scope.all_branches,
+      'customer_crm.customer_view': sms_rolePermissions_scope.all_branches,
+      'customer_crm.customer_update': sms_rolePermissions_scope.all_branches,
     },
   },
 ];
@@ -433,7 +463,9 @@ export async function seedOrganizationSystemRoles(
           .filter(
             (p) =>
               p.permissionKey !== 'customers.customer_view' &&
-              p.permissionKey !== 'customers.customer_update',
+              p.permissionKey !== 'customers.customer_update' &&
+              p.permissionKey !== 'customer_crm.customer_view' &&
+              p.permissionKey !== 'customer_crm.customer_update',
           )
           .map((p) => p.id),
       );
@@ -457,7 +489,9 @@ export async function seedOrganizationSystemRoles(
           p.moduleCode === 'resource' ||
           p.moduleCode === 'resources' ||
           p.moduleCode === 'customer' ||
-          p.moduleCode === 'customers',
+          p.moduleCode === 'customers' ||
+          p.moduleCode === 'customer-crm' ||
+          p.moduleCode === 'customer_crm',
       )
       .map((p) => p.id);
 

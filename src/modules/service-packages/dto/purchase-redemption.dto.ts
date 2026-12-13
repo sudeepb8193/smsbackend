@@ -100,6 +100,15 @@ export class CancelPurchaseDto {
   @Max(99999999.99)
   @IsOptional()
   refundAmount?: number;
+
+  @IsString()
+  @IsNotEmpty({ message: 'idempotencyKey is required for package purchase cancellation' })
+  @MinLength(4)
+  @MaxLength(120)
+  @Matches(/^[A-Za-z0-9:_-]{4,120}$/, {
+    message: 'idempotencyKey may only contain letters, numbers, colons, underscores, or hyphens',
+  })
+  idempotencyKey!: string;
 }
 
 export class QueryPurchasesDto {

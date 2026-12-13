@@ -1,0 +1,29 @@
+model sms_customerSegments {
+  id                 String                    @id @default(uuid()) @db.Uuid
+  organizationId     String                    @db.Uuid
+  organization       sms_organizations         @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  name               String                    @db.VarChar(120)
+  description        String?                   @db.VarChar(255)
+  segmentType        sms_customerSegments_type @default(manual)
+  ruleSchemaVersion  Int                       @default(1) @db.SmallInt
+  ruleCriteria       Json?
+  isSystemSegment    Boolean                   @default(false)
+  systemKey          String?                   @db.VarChar(60)
+  needsReview        Boolean                   @default(false)
+  reviewReason       String?                   @db.VarChar(255)
+  computedSize       Int                       @default(0)
+  marketableSize     Int                       @default(0)
+  lastRecalculatedAt DateTime?
+  status             sms_activeInactive        @default(active)
+  createdById        String?                   @db.Uuid
+  createdBy          sms_users?                @relation("SegmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+  deletedAt          DateTime?
+
+  memberships sms_customerSegmentMemberships[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, deletedAt, segmentType, status])
+  @@map("sms_customerSegments")
+}
