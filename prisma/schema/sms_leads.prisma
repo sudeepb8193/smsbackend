@@ -1,0 +1,39 @@
+model sms_leads {
+  id                    String               @id @default(uuid()) @db.Uuid
+  organizationId        String               @db.Uuid
+  organization          sms_organizations    @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  branchId              String?              @db.Uuid
+  branch                sms_branches?        @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  fullName              String               @db.VarChar(150)
+  phoneCountryCode      String?              @db.VarChar(5)
+  phoneNumber           String?              @db.VarChar(20)
+  phoneNormalized       String?              @db.VarChar(20)
+  email                 String?              @db.VarChar(150)
+  leadSource            sms_leads_source
+  sourceDetail          String?              @db.VarChar(150)
+  interestedServiceId   String?              @db.Uuid
+  interestedService     sms_services?        @relation(fields: [interestedServiceId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  status                sms_leads_status     @default(new)
+  needsContactInfo      Boolean              @default(false)
+  contactValidationNote String?              @db.VarChar(255)
+  needsReassignment     Boolean              @default(false)
+  createdById           String?              @db.Uuid
+  createdBy             sms_users?           @relation("LeadCreatedBy", fields: [createdById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  deletedAt             DateTime?
+
+  leadAssignments       sms_leadAssignments[]
+  leadFollowUps         sms_leadFollowUps[]
+  leadStatusLogs        sms_leadStatusLogs[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, status])
+  @@index([organizationId, branchId, status, createdAt])
+  @@index([organizationId, deletedAt, status, createdAt])
+  @@index([leadSource])
+  @@index([organizationId, phoneNormalized])
+  @@index([organizationId, email])
+  @@index([organizationId, needsReassignment])
+  @@map("sms_leads")
+}

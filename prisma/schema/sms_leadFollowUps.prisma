@@ -1,0 +1,18 @@
+model sms_leadFollowUps {
+  id             String                     @id @default(uuid()) @db.Uuid
+  organizationId String                     @db.Uuid
+  leadId         String                     @db.Uuid
+  lead           sms_leads                  @relation(fields: [leadId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  followUpType   sms_leadFollowUps_type
+  outcome        sms_leadFollowUps_outcome?
+  notes          String?                    @db.VarChar(500)
+  nextFollowUpAt DateTime?
+  performedById  String                     @db.Uuid
+  performedBy    sms_users                  @relation("LeadFollowUpPerformedBy", fields: [performedById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  performedAt    DateTime                   @default(now())
+
+  @@index([leadId, performedAt])
+  @@index([nextFollowUpAt])
+  @@index([organizationId, nextFollowUpAt])
+  @@map("sms_leadFollowUps")
+}

@@ -37,6 +37,7 @@ model sms_customers {
   favorites                sms_customerFavorites[]
   segmentMemberships       sms_customerSegmentMemberships[]
   lifetimeMetrics          sms_customerLifetimeMetrics?
+  leadConversionLogs       sms_leadStatusLogs[]
 
   @@unique([id, organizationId])
   @@unique([organizationId, customerCode])

@@ -466,6 +466,8 @@ enum sms_customerTimelineEvents_eventType {
   review_submitted
   feedback_submitted
   profile_merged
+  lead_converted
+  lead_followup
 }
 
 enum sms_customerTimelineEvents_category {
@@ -506,4 +508,48 @@ enum sms_crmScheduledJobRuns_status {
   succeeded
   failed
   failed_exhausted
+}
+
+// ---- Module 17: Lead Management ----
+enum sms_leads_source {
+  website
+  social_media
+  phone
+  walk_in
+  referral
+  other
+}
+
+enum sms_leads_status {
+  new
+  contacted
+  qualified
+  converted
+  lost
+}
+
+enum sms_leadFollowUps_type {
+  call
+  email
+  sms
+  whatsapp
+  in_person
+  other
+}
+
+enum sms_leadFollowUps_outcome {
+  no_answer
+  interested
+  not_interested
+  callback_requested
+  converted
+  other
+}
+
+enum sms_leadStatusLogs_lostReasonCategory {
+  price
+  timing
+  chose_competitor
+  unresponsive
+  other
 }

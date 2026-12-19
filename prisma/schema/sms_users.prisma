@@ -87,6 +87,10 @@ model sms_users {
   segmentsCreated            sms_customerSegments[]     @relation("SegmentCreatedBy")
   segmentMembershipsAdded    sms_customerSegmentMemberships[] @relation("SegmentMembershipAddedBy")
   m12RefundQuarantinesResolved sms_m12RefundBackfillQuarantine[] @relation("QuarantineResolvedBy")
+  leadsCreated               sms_leads[]                @relation("LeadCreatedBy")
+  leadAssignmentsMade        sms_leadAssignments[]      @relation("LeadAssignedBy")
+  leadFollowUpsPerformed     sms_leadFollowUps[]        @relation("LeadFollowUpPerformedBy")
+  leadStatusLogsChanged      sms_leadStatusLogs[]       @relation("LeadStatusChangedBy")
 
   @@index([organizationId, email])
   @@index([organizationId, phoneNumber])

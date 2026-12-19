@@ -7,6 +7,6 @@
     "^.+\\.(t|j)s$": "ts-jest"
   },
   "transformIgnorePatterns": [
-    "node_modules/(?!(@nestjs/jwt|@nestjs/passport)/)"
+    "node_modules/(?!(@nestjs/jwt|@nestjs/passport|@nestjs/schedule|@nestjs/config)/)"
   ]
 }

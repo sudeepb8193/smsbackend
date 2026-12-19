@@ -6,6 +6,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../../../database/prisma.service';
+import { unassignActiveLeadsForStaffInTx } from '../../../common/utils/lead-assignment-deactivation.util';
 import { CreateUserInviteDto } from '../dto/create-user-invite.dto';
 import { QueryUsersDto } from '../dto/query-users.dto';
 import { UpdateUserDto } from '../dto/update-user.dto';
@@ -1055,6 +1056,18 @@ export class UserService {
         },
       });
 
+      if (dto.status === 'deactivated' || dto.status === 'suspended') {
+        await unassignActiveLeadsForStaffInTx(tx, {
+          organizationId,
+          userId: user.id,
+          actorId: actor.id,
+          reason:
+            dto.status === 'deactivated'
+              ? 'staff_deactivated'
+              : 'staff_suspended',
+        });
+      }
+
       return {
         id: updatedUser.id,
         displayName: updatedUser.displayName,
@@ -1216,6 +1229,13 @@ export class UserService {
           changedById: actor.id,
           changedAt: now,
         },
+      });
+
+      await unassignActiveLeadsForStaffInTx(tx, {
+        organizationId,
+        userId,
+        actorId: actor.id,
+        reason: 'staff_deactivated',
       });
     });
 

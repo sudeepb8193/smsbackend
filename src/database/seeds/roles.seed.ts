@@ -165,6 +165,16 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'customer_crm.favorites_manage',
       'customer_crm.segments_view',
       'customer_crm.metrics_view',
+      // Module 17: Lead Management (Branch Manager)
+      'leads.view',
+      'leads.create',
+      'leads.update',
+      'leads.assign',
+      'leads.bulk_assign',
+      'leads.followup',
+      'leads.convert',
+      'leads.mark_lost',
+      'leads.reopen',
       'billing.view',
       'billing.create',
       'billing.edit',
@@ -195,6 +205,15 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'customer_crm.favorites_view',
       'customer_crm.favorites_manage',
       'customer_crm.metrics_view',
+      // Module 17: Lead Management (Front Desk)
+      'leads.view',
+      'leads.create',
+      'leads.update',
+      'leads.assign',
+      'leads.followup',
+      'leads.convert',
+      'leads.mark_lost',
+      'leads.reopen',
       'services.view',
       // Module 12: Service Package Management (Front Desk)
       'service_packages.view',
@@ -362,6 +381,15 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'customer_crm.segments_recalculate',
       'customer_crm.segments_members_manage',
       'customer_crm.metrics_view',
+      // Module 17: Lead Management (Marketing Manager: capture, source tracking, follow-ups, bulk assignment, lost/reopen; no direct customer conversion)
+      'leads.view',
+      'leads.create',
+      'leads.update',
+      'leads.assign',
+      'leads.bulk_assign',
+      'leads.followup',
+      'leads.mark_lost',
+      'leads.reopen',
       'services.view',
       // Module 06: Staff specialty/designation and verified skills visibility for promotions
       'staff_designation.view',
@@ -491,7 +519,9 @@ export async function seedOrganizationSystemRoles(
           p.moduleCode === 'customer' ||
           p.moduleCode === 'customers' ||
           p.moduleCode === 'customer-crm' ||
-          p.moduleCode === 'customer_crm',
+          p.moduleCode === 'customer_crm' ||
+          p.moduleCode === 'leads' ||
+          p.moduleCode === 'lead',
       )
       .map((p) => p.id);
 

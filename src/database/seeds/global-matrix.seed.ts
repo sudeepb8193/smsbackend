@@ -692,7 +692,7 @@ export async function seedGlobalMatrixPermissions(prisma: PrismaClient): Promise
   let registeredCount = 0;
 
   for (const mod of GLOBAL_MATRIX_MODULES) {
-    if (mod.moduleCode === 'customer-crm') continue;
+    if (mod.moduleCode === 'customer-crm' || mod.moduleCode === 'lead') continue;
     for (const action of allActions) {
       const permissionKey = `${mod.moduleCode}.${action}`;
       const actionLabel = action.charAt(0).toUpperCase() + action.slice(1);

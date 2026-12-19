@@ -26,6 +26,7 @@ import { AddonsModule } from './modules/addons/addons.module';
 import { ResourcesModule } from './modules/resources/resources.module';
 import { CustomersModule } from './modules/customers/customers.module';
 import { CustomersCrmModule } from './modules/customers-crm/customers-crm.module';
+import { LeadsModule } from './modules/leads/leads.module';
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { CustomersCrmModule } from './modules/customers-crm/customers-crm.module
     ResourcesModule,
     CustomersModule,
     CustomersCrmModule,
+    LeadsModule,
     RolePermissionModule,
     PlatformSettingsModule,
     BookingChannelModule,
