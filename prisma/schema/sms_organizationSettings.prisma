@@ -19,6 +19,8 @@ model sms_organizationSettings {
   fiscalYearStartMonth  Int               @default(4) @db.SmallInt
   customerCodeSeq       Int               @default(0)
   crmVipSpendThreshold  Decimal?          @db.Decimal(12, 2)
+  leadAutoAssignEnabled Boolean           @default(false)
+  leadWebhookSecret     String?           @db.VarChar(120)
 
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @updatedAt

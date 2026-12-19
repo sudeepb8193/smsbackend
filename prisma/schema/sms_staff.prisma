@@ -42,6 +42,7 @@ model sms_staff {
   customerPreferencesPreferred   sms_customerPreferences[]
   customerPackageUsageLogs       sms_customerPackageUsageLogs[]
   customerFavorites              sms_customerFavorites[]
+  leadAssignments                sms_leadAssignments[]
 
   @@unique([id, organizationId])
   @@index([homeBranchId, employmentStatus])

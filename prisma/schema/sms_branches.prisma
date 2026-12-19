@@ -46,6 +46,7 @@ model sms_branches {
   customerPackageUsageLogs   sms_customerPackageUsageLogs[]
   customerPreferencesBranch  sms_customerPreferences[]
   timelineEvents             sms_customerTimelineEvents[]
+  leads                      sms_leads[]
 
   @@unique([id, organizationId])
   @@index([organizationId])

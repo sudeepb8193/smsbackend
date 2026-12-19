@@ -33,6 +33,7 @@ model sms_services {
   customerPackageUsageLogs      sms_customerPackageUsageLogs[]
   addonServiceMappings          sms_addonServiceMappings[]
   customerFavorites             sms_customerFavorites[]
+  leads                         sms_leads[]
 
   @@unique([id, organizationId])
   @@unique([organizationId, slug])

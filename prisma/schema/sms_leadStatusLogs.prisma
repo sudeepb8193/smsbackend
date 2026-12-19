@@ -1,0 +1,20 @@
+model sms_leadStatusLogs {
+  id                  String                                 @id @default(uuid()) @db.Uuid
+  organizationId      String                                 @db.Uuid
+  leadId              String                                 @db.Uuid
+  lead                sms_leads                              @relation(fields: [leadId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  fromStatus          sms_leads_status?
+  toStatus            sms_leads_status
+  convertedCustomerId String?                                @db.Uuid
+  convertedCustomer   sms_customers?                         @relation(fields: [convertedCustomerId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  lostReasonCategory  sms_leadStatusLogs_lostReasonCategory?
+  lostReasonNotes     String?                                @db.VarChar(255)
+  changedById         String?                                @db.Uuid
+  changedBy           sms_users?                             @relation("LeadStatusChangedBy", fields: [changedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  changedAt           DateTime                               @default(now())
+
+  @@index([leadId, changedAt])
+  @@index([lostReasonCategory])
+  @@index([organizationId, convertedCustomerId])
+  @@map("sms_leadStatusLogs")
+}

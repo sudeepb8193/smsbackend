@@ -376,9 +376,48 @@ export class CustomersService {
       ? Boolean(customer.customerPreferences?.allergyNotes?.trim())
       : false;
 
+    const leadOriginLog = await this.prisma.sms_leadStatusLogs.findFirst({
+      where: {
+        organizationId: ctx.organizationId,
+        convertedCustomerId: customer.id,
+        toStatus: 'converted',
+      },
+      orderBy: { changedAt: 'desc' },
+      select: {
+        id: true,
+        changedAt: true,
+        leadId: true,
+        changedBy: { select: { id: true, displayName: true } },
+        lead: {
+          select: {
+            id: true,
+            fullName: true,
+            leadSource: true,
+            sourceDetail: true,
+            createdAt: true,
+            branch: { select: { id: true, name: true } },
+            interestedService: { select: { id: true, name: true } },
+          },
+        },
+      },
+    });
+
     return {
       ...customer,
       hasAllergyAlert,
+      leadOrigin: leadOriginLog
+        ? {
+            leadId: leadOriginLog.leadId,
+            convertedAt: leadOriginLog.changedAt,
+            convertedBy: leadOriginLog.changedBy,
+            leadSource: leadOriginLog.lead?.leadSource ?? null,
+            sourceDetail: leadOriginLog.lead?.sourceDetail ?? null,
+            leadName: leadOriginLog.lead?.fullName ?? null,
+            leadCreatedAt: leadOriginLog.lead?.createdAt ?? null,
+            branch: leadOriginLog.lead?.branch ?? null,
+            interestedService: leadOriginLog.lead?.interestedService ?? null,
+          }
+        : null,
       customerPreferences: projectPreferencesForRole(
         customer.customerPreferences,
         ctx,
@@ -512,172 +551,210 @@ export class CustomersService {
       );
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      if (resolvedBranchId) {
-        await validateBranchInOrg(
-          tx,
-          ctx.organizationId,
-          resolvedBranchId,
-          'registered branch',
-        );
-      }
-      if (input.preferredBranchId) {
-        await validateBranchInOrg(
-          tx,
-          ctx.organizationId,
-          input.preferredBranchId,
-          'preferred branch',
-        );
-      }
-      if (input.preferredStaffId) {
-        await validateStaffInOrg(tx, ctx.organizationId, input.preferredStaffId);
-      }
+    return this.prisma.$transaction(async (tx) =>
+      this.createCustomerInTx(tx, ctx, { ...input, resolvedBranchId }, ipAddress),
+    );
+  }
 
-      const countryContext = await resolveCountryContext(
+  /**
+   * Transaction-participating Module 15 customer creation helper.
+   * Reused by Lead Conversion (Module 17) so customer creation, deduplication,
+   * sequential code generation, preferences, and audit logging happen atomically.
+   */
+  async createCustomerInTx(
+    tx: Prisma.TransactionClient,
+    ctx: { organizationId: string; userId: string },
+    input: {
+      fullName: string;
+      email?: string;
+      phoneCountryCode?: string;
+      phoneNumber?: string;
+      dateOfBirth?: string;
+      gender?: any;
+      profilePhotoUrl?: string;
+      registrationSource: any;
+      registeredBranchId?: string;
+      resolvedBranchId?: string;
+      marketingOptIn?: boolean;
+      preferredCommunicationChannel?: any;
+      languagePreference?: string;
+      preferredBranchId?: string;
+      preferredStaffId?: string;
+      allergyNotes?: string;
+      patchTestOnFile?: boolean;
+      tags?: string[];
+      address?: CreateCustomerDto['address'];
+      confirmFuzzyDuplicate?: boolean;
+    },
+    ipAddress?: string,
+  ) {
+    const resolvedBranchId = input.resolvedBranchId ?? input.registeredBranchId;
+    if (resolvedBranchId) {
+      await validateBranchInOrg(
         tx,
         ctx.organizationId,
         resolvedBranchId,
+        'registered branch',
       );
-      const emailNorm = normalizeEmail(input.email);
-      const phoneResult = PhoneNormalizerUtil.normalize(
-        input.phoneNumber,
-        input.phoneCountryCode,
-        countryContext,
-      );
-
-      await acquireCustomerDedupeLocks(
+    }
+    if (input.preferredBranchId) {
+      await validateBranchInOrg(
         tx,
         ctx.organizationId,
-        emailNorm,
-        phoneResult.phoneNormalized,
+        input.preferredBranchId,
+        'preferred branch',
       );
+    }
+    if (input.preferredStaffId) {
+      await validateStaffInOrg(tx, ctx.organizationId, input.preferredStaffId);
+    }
 
-      const dupResult = await findCustomerDuplicates(tx, ctx.organizationId, {
+    const countryContext = await resolveCountryContext(
+      tx,
+      ctx.organizationId,
+      resolvedBranchId,
+    );
+    const emailNorm = normalizeEmail(input.email);
+    const phoneResult = PhoneNormalizerUtil.normalize(
+      input.phoneNumber,
+      input.phoneCountryCode,
+      countryContext,
+    );
+
+    await acquireCustomerDedupeLocks(
+      tx,
+      ctx.organizationId,
+      emailNorm,
+      phoneResult.phoneNormalized,
+    );
+
+    const dupResult = await findCustomerDuplicates(tx, ctx.organizationId, {
+      email: emailNorm,
+      phoneNumber: input.phoneNumber,
+      phoneCountryCode: input.phoneCountryCode,
+      countryContext,
+    });
+
+    if (dupResult.exactMatches.length > 0) {
+      throw new ConflictException({
+        code: 'DUPLICATE_CUSTOMER_DETECTED',
+        message:
+          'A customer profile with this exact email address or phone number already exists in your organization',
+        candidates: dupResult.exactMatches,
+      });
+    }
+
+    if (
+      dupResult.fuzzyPhoneWarnings.length > 0 &&
+      !input.confirmFuzzyDuplicate
+    ) {
+      throw new ConflictException({
+        code: 'FUZZY_DUPLICATE_WARNING',
+        message:
+          'A customer with a similar phone number already exists. Confirm to proceed or select the existing profile.',
+        candidates: dupResult.fuzzyPhoneWarnings,
+      });
+    }
+
+    const customerCode = await this.customerCodeGenerator.generateNextCode(
+      tx,
+      ctx.organizationId,
+    );
+    const now = new Date();
+
+    const customer = await tx.sms_customers.create({
+      data: {
+        organizationId: ctx.organizationId,
+        customerCode,
+        fullName: input.fullName.trim(),
         email: emailNorm,
-        phoneNumber: input.phoneNumber,
-        phoneCountryCode: input.phoneCountryCode,
-        countryContext,
-      });
+        phoneCountryCode:
+          phoneResult.phoneCountryCode ||
+          input.phoneCountryCode?.trim() ||
+          '+1',
+        phoneNumber: input.phoneNumber?.trim() || null,
+        phoneNormalized: phoneResult.phoneNormalized,
+        dateOfBirth: input.dateOfBirth ? new Date(input.dateOfBirth) : null,
+        gender: input.gender ?? null,
+        profilePhotoUrl: input.profilePhotoUrl?.trim() || null,
+        registrationSource: input.registrationSource,
+        registeredBranchId: resolvedBranchId ?? null,
+        status: 'active',
+        createdById: ctx.userId,
+      },
+    });
 
-      if (dupResult.exactMatches.length > 0) {
-        throw new ConflictException({
-          code: 'DUPLICATE_CUSTOMER_DETECTED',
-          message:
-            'A customer profile with this exact email address or phone number already exists in your organization',
-          candidates: dupResult.exactMatches,
-        });
-      }
+    const optedIn = input.marketingOptIn === true;
+    await tx.sms_customerPreferences.create({
+      data: {
+        customerId: customer.id,
+        preferredBranchId: input.preferredBranchId ?? null,
+        preferredStaffId: input.preferredStaffId ?? null,
+        preferredCommunicationChannel:
+          input.preferredCommunicationChannel ||
+          (phoneResult.phoneNormalized ? 'sms' : 'email'),
+        languagePreference: input.languagePreference || 'en',
+        marketingOptIn: optedIn,
+        marketingOptInSource: optedIn ? 'staff_desk' : null,
+        marketingOptedInAt: optedIn ? now : null,
+        marketingConsentUpdatedById: optedIn ? ctx.userId : null,
+        allergyNotes: input.allergyNotes?.trim() || null,
+        patchTestOnFile: input.patchTestOnFile ?? false,
+      },
+    });
 
-      if (
-        dupResult.fuzzyPhoneWarnings.length > 0 &&
-        !input.confirmFuzzyDuplicate
-      ) {
-        throw new ConflictException({
-          code: 'FUZZY_DUPLICATE_WARNING',
-          message:
-            'A customer with a similar phone number already exists. Confirm to proceed or select the existing profile.',
-          candidates: dupResult.fuzzyPhoneWarnings,
-        });
-      }
-
-      const customerCode = await this.customerCodeGenerator.generateNextCode(
-        tx,
-        ctx.organizationId,
-      );
-      const now = new Date();
-
-      const customer = await tx.sms_customers.create({
-        data: {
-          organizationId: ctx.organizationId,
-          customerCode,
-          fullName: input.fullName.trim(),
-          email: emailNorm,
-          phoneCountryCode:
-            phoneResult.phoneCountryCode ||
-            input.phoneCountryCode?.trim() ||
-            '+1',
-          phoneNumber: input.phoneNumber?.trim() || null,
-          phoneNormalized: phoneResult.phoneNormalized,
-          dateOfBirth: input.dateOfBirth ? new Date(input.dateOfBirth) : null,
-          gender: input.gender ?? null,
-          profilePhotoUrl: input.profilePhotoUrl?.trim() || null,
-          registrationSource: input.registrationSource,
-          registeredBranchId: resolvedBranchId ?? null,
-          status: 'active',
-          createdById: ctx.userId,
-        },
-      });
-
-      const optedIn = input.marketingOptIn === true;
-      await tx.sms_customerPreferences.create({
+    if (input.address) {
+      const iso = input.address.countryCode.trim().toUpperCase();
+      await tx.sms_customerAddresses.create({
         data: {
           customerId: customer.id,
-          preferredBranchId: input.preferredBranchId ?? null,
-          preferredStaffId: input.preferredStaffId ?? null,
-          preferredCommunicationChannel: input.preferredCommunicationChannel,
-          languagePreference: input.languagePreference || 'en',
-          marketingOptIn: optedIn,
-          marketingOptInSource: optedIn ? 'staff_desk' : null,
-          marketingOptedInAt: optedIn ? now : null,
-          marketingConsentUpdatedById: optedIn ? ctx.userId : null,
-          allergyNotes: input.allergyNotes?.trim() || null,
-          patchTestOnFile: input.patchTestOnFile ?? false,
+          addressType: input.address.addressType ?? 'home',
+          addressLine1: input.address.addressLine1.trim(),
+          addressLine2: input.address.addressLine2?.trim() || null,
+          city: input.address.city.trim(),
+          state: input.address.state?.trim() || null,
+          postalCode: validateCountryPostalCode(iso, input.address.postalCode),
+          countryCode: iso,
+          isPrimary: true,
         },
       });
+    }
 
-      if (input.address) {
-        const iso = input.address.countryCode.trim().toUpperCase();
-        await tx.sms_customerAddresses.create({
+    if (input.tags?.length) {
+      const seen = new Set<string>();
+      for (const rawTag of input.tags) {
+        const clean = rawTag?.trim();
+        if (!clean) continue;
+        const key = clean.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        await tx.sms_customerTags.create({
           data: {
+            organizationId: ctx.organizationId,
             customerId: customer.id,
-            addressType: input.address.addressType ?? 'home',
-            addressLine1: input.address.addressLine1.trim(),
-            addressLine2: input.address.addressLine2?.trim() || null,
-            city: input.address.city.trim(),
-            state: input.address.state?.trim() || null,
-            postalCode: validateCountryPostalCode(iso, input.address.postalCode),
-            countryCode: iso,
-            isPrimary: true,
+            tagName: clean.slice(0, 50),
+            tagColor: '#8A4A52',
+            addedById: ctx.userId,
           },
         });
       }
+    }
 
-      if (input.tags?.length) {
-        const seen = new Set<string>();
-        for (const rawTag of input.tags) {
-          const clean = rawTag?.trim();
-          if (!clean) continue;
-          const key = clean.toLowerCase();
-          if (seen.has(key)) continue;
-          seen.add(key);
-          await tx.sms_customerTags.create({
-            data: {
-              organizationId: ctx.organizationId,
-              customerId: customer.id,
-              tagName: clean.slice(0, 50),
-              tagColor: '#8A4A52',
-              addedById: ctx.userId,
-            },
-          });
-        }
-      }
+    await ResourceAccessHelper.recordAuditLog(
+      tx,
+      ctx.organizationId,
+      ctx.userId,
+      'CUSTOMER_CREATED',
+      null,
+      {
+        customerId: customer.id,
+        customerCode: customer.customerCode,
+        registrationSource: customer.registrationSource,
+      },
+      ipAddress,
+    );
 
-      await ResourceAccessHelper.recordAuditLog(
-        tx,
-        ctx.organizationId,
-        ctx.userId,
-        'CUSTOMER_CREATED',
-        null,
-        {
-          customerId: customer.id,
-          customerCode: customer.customerCode,
-          registrationSource: customer.registrationSource,
-        },
-        ipAddress,
-      );
-
-      return customer;
-    });
+    return customer;
   }
 
   // ==================== Task 15.1 Update / Status / Soft Delete ====================

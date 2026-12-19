@@ -1,0 +1,19 @@
+model sms_leadAssignments {
+  id               String     @id @default(uuid()) @db.Uuid
+  organizationId   String     @db.Uuid
+  leadId           String     @db.Uuid
+  lead             sms_leads  @relation(fields: [leadId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  staffId          String     @db.Uuid
+  staff            sms_staff  @relation(fields: [staffId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  assignedById     String?    @db.Uuid
+  assignedBy       sms_users? @relation("LeadAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  assignedAt       DateTime   @default(now())
+  unassignedAt     DateTime?
+  unassignedReason String?    @db.VarChar(60)
+  isActive         Boolean    @default(true)
+
+  @@index([leadId, isActive])
+  @@index([staffId, isActive])
+  @@index([organizationId, staffId, isActive])
+  @@map("sms_leadAssignments")
+}

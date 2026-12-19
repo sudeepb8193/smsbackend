@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../../../database/prisma.service';
+import { unassignActiveLeadsForStaffInTx } from '../../../common/utils/lead-assignment-deactivation.util';
 import { CreateStaffDto } from '../dto/create-staff.dto';
 import { UpdateStaffDto } from '../dto/update-staff.dto';
 import { QueryStaffDto } from '../dto/query-staff.dto';
@@ -917,9 +918,28 @@ export class StaffService {
       });
     }
 
-    const updated = await this.prisma.sms_staff.update({
-      where: { id: staffId },
-      data: { employmentStatus: dto.status },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const nextStaff = await tx.sms_staff.update({
+        where: { id: staffId },
+        data: { employmentStatus: dto.status },
+      });
+
+      if (
+        dto.status === sms_staff_employmentStatus.terminated ||
+        dto.status === sms_staff_employmentStatus.suspended
+      ) {
+        await unassignActiveLeadsForStaffInTx(tx, {
+          organizationId,
+          staffId,
+          actorId: performedById,
+          reason:
+            dto.status === sms_staff_employmentStatus.terminated
+              ? 'staff_terminated'
+              : 'staff_suspended',
+        });
+      }
+
+      return nextStaff;
     });
 
     await this.logAudit({
@@ -1053,12 +1073,20 @@ export class StaffService {
 
     if (hasTransactions) {
       // Historical references exist: soft-delete / terminate
-      await this.prisma.sms_staff.update({
-        where: { id: staffId },
-        data: {
-          employmentStatus: sms_staff_employmentStatus.terminated,
-          deletedAt: new Date(),
-        },
+      await this.prisma.$transaction(async (tx) => {
+        await tx.sms_staff.update({
+          where: { id: staffId },
+          data: {
+            employmentStatus: sms_staff_employmentStatus.terminated,
+            deletedAt: new Date(),
+          },
+        });
+        await unassignActiveLeadsForStaffInTx(tx, {
+          organizationId,
+          staffId,
+          actorId: performedById,
+          reason: 'staff_terminated',
+        });
       });
 
       await this.logAudit({
@@ -1075,12 +1103,20 @@ export class StaffService {
     }
 
     // No historical transactions: soft-delete cleanly
-    await this.prisma.sms_staff.update({
-      where: { id: staffId },
-      data: {
-        employmentStatus: sms_staff_employmentStatus.terminated,
-        deletedAt: new Date(),
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.sms_staff.update({
+        where: { id: staffId },
+        data: {
+          employmentStatus: sms_staff_employmentStatus.terminated,
+          deletedAt: new Date(),
+        },
+      });
+      await unassignActiveLeadsForStaffInTx(tx, {
+        organizationId,
+        staffId,
+        actorId: performedById,
+        reason: 'staff_terminated',
+      });
     });
 
     await this.logAudit({

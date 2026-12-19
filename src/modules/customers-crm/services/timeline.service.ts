@@ -458,6 +458,44 @@ export class TimelineService {
           },
         })) as unknown as Record<string, unknown>;
       }
+    } else if (event.sourceRecordId && event.eventSourceModule === 'leads') {
+      if (event.eventType === sms_customerTimelineEvents_eventType.lead_followup) {
+        sourceRecord = (await this.prisma.sms_leadFollowUps.findFirst({
+          where: { id: event.sourceRecordId, organizationId: ctx.organizationId },
+          select: {
+            id: true,
+            leadId: true,
+            followUpType: true,
+            outcome: true,
+            notes: true,
+            nextFollowUpAt: true,
+            performedAt: true,
+            performedBy: { select: { id: true, displayName: true } },
+            lead: {
+              select: {
+                id: true,
+                fullName: true,
+                leadSource: true,
+                sourceDetail: true,
+              },
+            },
+          },
+        })) as unknown as Record<string, unknown>;
+      } else if (event.eventType === sms_customerTimelineEvents_eventType.lead_converted) {
+        sourceRecord = (await this.prisma.sms_leads.findFirst({
+          where: { id: event.sourceRecordId, organizationId: ctx.organizationId },
+          select: {
+            id: true,
+            fullName: true,
+            leadSource: true,
+            sourceDetail: true,
+            status: true,
+            createdAt: true,
+            branch: { select: { id: true, name: true } },
+            interestedService: { select: { id: true, name: true } },
+          },
+        })) as unknown as Record<string, unknown>;
+      }
     }
 
     return {

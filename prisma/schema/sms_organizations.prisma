@@ -61,6 +61,7 @@ model sms_organizations {
   customerLifetimeMetrics     sms_customerLifetimeMetrics[]
   crmScheduledJobRuns         sms_crmScheduledJobRuns[]
   m12RefundBackfillQuarantines sms_m12RefundBackfillQuarantine[]
+  leads                       sms_leads[]
 
   @@index([status])
   @@index([code])
