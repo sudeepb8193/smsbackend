@@ -1,0 +1,22 @@
+model sms_appointmentRescheduleLogs {
+  id                String            @id @default(uuid()) @db.Uuid
+  organizationId    String            @db.Uuid
+  organization      sms_organizations @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  appointmentId     String            @db.Uuid
+  appointment       sms_appointments  @relation(fields: [appointmentId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Cascade)
+  previousDate      DateTime          @db.Date
+  previousStartTime DateTime
+  previousEndTime   DateTime
+  newDate           DateTime          @db.Date
+  newStartTime      DateTime
+  newEndTime        DateTime
+  rescheduledById   String?           @db.Uuid
+  rescheduledBy     sms_users?        @relation("AppointmentRescheduledBy", fields: [rescheduledById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  cutoffOverridden  Boolean           @default(false)
+  reason            String?           @db.VarChar(255)
+  rescheduledAt     DateTime          @default(now())
+
+  @@index([appointmentId, rescheduledAt])
+  @@index([organizationId, rescheduledAt])
+  @@map("sms_appointmentRescheduleLogs")
+}

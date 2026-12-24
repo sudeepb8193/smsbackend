@@ -729,22 +729,33 @@ export class ResourcesService {
       });
 
       let maintenanceLog: any = null;
-      if (
-        dto.status === sms_resources_status.under_maintenance &&
-        dto.createMaintenanceLog
-      ) {
-        const today = new Date();
-        today.setUTCHours(0, 0, 0, 0);
-        maintenanceLog = await tx.sms_resourceMaintenanceLogs.create({
-          data: {
-            resourceId: id,
-            maintenanceType: sms_resourceMaintenanceLogs_maintenanceType.breakdown,
-            reportedIssue: dto.reportedIssue?.trim() || 'Marked under maintenance',
-            startDate: today,
-            status: sms_resourceMaintenanceLogs_status.open,
-            createdById: user.id,
-          },
-        });
+      let flaggedAppointments: any[] = [];
+      if (dto.status === sms_resources_status.under_maintenance) {
+        if (dto.createMaintenanceLog) {
+          const today = new Date();
+          today.setUTCHours(0, 0, 0, 0);
+          maintenanceLog = await tx.sms_resourceMaintenanceLogs.create({
+            data: {
+              resourceId: id,
+              maintenanceType: sms_resourceMaintenanceLogs_maintenanceType.breakdown,
+              reportedIssue: dto.reportedIssue?.trim() || 'Marked under maintenance',
+              startDate: today,
+              status: sms_resourceMaintenanceLogs_status.open,
+              createdById: user.id,
+            },
+          });
+        }
+        if (typeof this.appointmentConflictAdapter.flagAffectedBookingsForMaintenanceInTx === 'function') {
+          flaggedAppointments =
+            await this.appointmentConflictAdapter.flagAffectedBookingsForMaintenanceInTx(
+              tx,
+              {
+                organizationId,
+                branchId: existing.branchId,
+                resourceId: id,
+              },
+            );
+        }
       }
 
       await ResourceAccessHelper.recordAuditLog(
@@ -755,11 +766,21 @@ export class ResourcesService {
           ? 'RESOURCE_RETIRED'
           : 'RESOURCE_STATUS_CHANGED',
         { id: existing.id, status: existing.status },
-        { id: updated.id, status: updated.status, maintenanceLogId: maintenanceLog?.id || null },
+        {
+          id: updated.id,
+          status: updated.status,
+          maintenanceLogId: maintenanceLog?.id || null,
+          flaggedAppointmentsCount: flaggedAppointments.length,
+        },
         ipAddress,
       );
 
-      return { resource: updated, maintenanceLog };
+      return {
+        resource: updated,
+        maintenanceLog,
+        flaggedAppointmentsCount: flaggedAppointments.length,
+        flaggedAppointments,
+      };
     });
 
     return result;

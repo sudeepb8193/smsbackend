@@ -21,6 +21,7 @@ model sms_addons {
   addonServiceMappings    sms_addonServiceMappings[]
   addonBranchAvailability sms_addonBranchAvailability[]
   addonCommissionDefaults sms_addonCommissionDefaults?
+  appointmentServiceAddons sms_appointmentServiceAddons[]
 
   // Active slug uniqueness is enforced in PostgreSQL via partial unique index:
   // sms_addons_organizationId_slug_active_key ON ("organizationId", "slug") WHERE "deletedAt" IS NULL

@@ -27,6 +27,7 @@ import { ResourcesModule } from './modules/resources/resources.module';
 import { CustomersModule } from './modules/customers/customers.module';
 import { CustomersCrmModule } from './modules/customers-crm/customers-crm.module';
 import { LeadsModule } from './modules/leads/leads.module';
+import { AppointmentsModule } from './modules/appointments/appointments.module';
 
 @Module({
   imports: [
@@ -53,6 +54,7 @@ import { LeadsModule } from './modules/leads/leads.module';
     CustomersModule,
     CustomersCrmModule,
     LeadsModule,
+    AppointmentsModule,
     RolePermissionModule,
     PlatformSettingsModule,
     BookingChannelModule,

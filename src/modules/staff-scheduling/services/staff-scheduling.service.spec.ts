@@ -87,6 +87,12 @@ describe('Module 07: Staff Scheduling Service Suite', () => {
     sms_staffLeaveRequests: {
       findFirst: jest.fn(),
     },
+    sms_organizationSettings: {
+      findUnique: jest.fn().mockResolvedValue({ timezone: 'Asia/Kolkata' }),
+    },
+    sms_appointmentServices: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     sms_auditLogs: {
       create: jest.fn().mockResolvedValue({ id: 'audit-1' }),
     },
@@ -644,6 +650,44 @@ describe('Module 07: Staff Scheduling Service Suite', () => {
       expect(res.overrideApplied?.type).toBe('extra_shift');
       expect(res.workingIntervals).toEqual([{ start: '10:00', end: '16:00' }]);
       expect(res.availableIntervals).toEqual([{ start: '10:00', end: '16:00' }]);
+    });
+
+    it('should subtract Module 18 sms_appointmentServices bookings using org timezone', async () => {
+      mockPrisma.sms_staff.findFirst.mockResolvedValueOnce(sampleStaff);
+      mockPrisma.sms_staffWeeklySchedules.findFirst.mockResolvedValueOnce({
+        id: 'sched-sun',
+        staffId: 'staff-1',
+        dayOfWeek: 0,
+        isWorking: true,
+        customStartTime: new Date('1970-01-01T10:00:00Z'),
+        customEndTime: new Date('1970-01-01T14:00:00Z'),
+        customBreakStartTime: null,
+        customBreakEndTime: null,
+      });
+      mockPrisma.sms_staffScheduleOverrides.findFirst.mockResolvedValueOnce(null);
+      mockPrisma.sms_staffLeaveRequests.findFirst.mockResolvedValueOnce(null);
+      mockPrisma.sms_staffBlockedTime.findMany.mockResolvedValueOnce([]);
+      // 11:00–12:00 Asia/Kolkata (+05:30) = 05:30–06:30 UTC
+      mockPrisma.sms_appointmentServices.findMany.mockResolvedValueOnce([
+        {
+          scheduledStartTime: new Date('2026-11-08T05:30:00.000Z'),
+          scheduledEndTime: new Date('2026-11-08T06:30:00.000Z'),
+          appointment: { id: 'appt-1', appointmentCode: 'APT-2026-0001' },
+        },
+      ]);
+
+      const res = await availabilityEngine.getStaffAvailability('org-1', 'staff-1', {
+        date: '2026-11-08',
+      });
+
+      expect(res.isBookable).toBe(true);
+      expect(res.appointmentIntervals).toHaveLength(1);
+      expect(res.appointmentIntervals[0].start).toBe('11:00');
+      expect(res.appointmentIntervals[0].end).toBe('12:00');
+      expect(res.availableIntervals).toEqual([
+        { start: '10:00', end: '11:00' },
+        { start: '12:00', end: '14:00' },
+      ]);
     });
   });
 });

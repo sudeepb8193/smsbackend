@@ -16,7 +16,7 @@ import { TimelineController } from './controllers/timeline.controller';
 import { CrmBackfillService } from './services/crm-backfill.service';
 import { CustomerCrmIngestionService } from './services/customer-crm-ingestion.service';
 import { CustomerMergeCrmParticipant } from './services/customer-merge-crm.participant';
-import { DeferredBookingFrequencyProvider } from './services/deferred-booking-frequency.provider';
+import { AppointmentBookingFrequencyProvider } from '../appointments/services/appointment-booking-frequency.provider';
 import { DeferredSegmentUsageChecker } from './services/deferred-segment-usage.checker';
 import { FavoritesService } from './services/favorites.service';
 import { LifetimeMetricsService } from './services/lifetime-metrics.service';
@@ -43,10 +43,10 @@ import { TimelineService } from './services/timeline.service';
       provide: CUSTOMER_CRM_INGESTION_SERVICE,
       useExisting: CustomerCrmIngestionService,
     },
-    DeferredBookingFrequencyProvider,
+    AppointmentBookingFrequencyProvider,
     {
       provide: BOOKING_FREQUENCY_PROVIDER,
-      useExisting: DeferredBookingFrequencyProvider,
+      useExisting: AppointmentBookingFrequencyProvider,
     },
     DeferredSegmentUsageChecker,
     {

@@ -56,6 +56,18 @@ export interface CategoryTreeItem {
   }>;
 }
 
+export interface PaginatedCategoryTreeResult {
+  items: CategoryTreeItem[];
+  meta: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    hasNextPage: boolean;
+    hasPreviousPage: boolean;
+  };
+}
+
 @Injectable()
 export class ServiceCategoryService {
   private readonly logger = new Logger(ServiceCategoryService.name);
@@ -66,20 +78,25 @@ export class ServiceCategoryService {
   ) {}
 
   /**
-   * 1. Retrieve full 2-level category hierarchy tree for an organization.
-   * If branchId is supplied, calculates localized visibility and localized ordering.
+   * 1. Retrieve paginated 2-level category hierarchy tree for an organization.
+   * Supports backend filtering by branchId, status, includeInactive, search,
+   * and defaults to page=1, limit=10.
    */
   async getCategoryTree(
     organizationId: string,
     query: QueryCategoryDto,
     _user?: AuthenticatedUser,
-  ): Promise<CategoryTreeItem[]> {
+  ): Promise<PaginatedCategoryTreeResult> {
     const whereClause: any = {
       organizationId,
       deletedAt: null,
     };
 
-    if (!query.includeInactive) {
+    const requestedStatus = query.status;
+    if (
+      requestedStatus === 'active' ||
+      (!requestedStatus && query.includeInactive === false)
+    ) {
       whereClause.status = 'active';
     }
 
@@ -222,17 +239,42 @@ export class ServiceCategoryService {
       return orderA - orderB;
     });
 
-    // Handle search filter if requested
+    // Handle backend status filter (inactive can match parent or child subcategories)
+    let filteredParents = parents;
+    if (requestedStatus === 'active') {
+      filteredParents = filteredParents
+        .filter((p) => p.status === 'active')
+        .map((p) => ({
+          ...p,
+          children: p.children.filter((c) => c.status === 'active'),
+        }));
+    } else if (requestedStatus === 'inactive') {
+      filteredParents = filteredParents.filter((p) => {
+        if (p.status === 'inactive') return true;
+        const inactiveChildren = p.children.filter(
+          (c) => c.status === 'inactive',
+        );
+        if (inactiveChildren.length > 0) {
+          p.children = inactiveChildren;
+          return true;
+        }
+        return false;
+      });
+    }
+
+    // Handle backend search filter if requested
     if (query.search?.trim()) {
       const term = query.search.toLowerCase().trim();
-      return parents.filter((p) => {
+      filteredParents = filteredParents.filter((p) => {
         const parentMatch =
           p.name.toLowerCase().includes(term) ||
-          p.slug.toLowerCase().includes(term);
+          p.slug.toLowerCase().includes(term) ||
+          (p.description || '').toLowerCase().includes(term);
         const matchingChildren = p.children.filter(
           (c) =>
             c.name.toLowerCase().includes(term) ||
-            c.slug.toLowerCase().includes(term),
+            c.slug.toLowerCase().includes(term) ||
+            (c.description || '').toLowerCase().includes(term),
         );
 
         if (parentMatch) {
@@ -248,7 +290,24 @@ export class ServiceCategoryService {
       });
     }
 
-    return parents;
+    const total = filteredParents.length;
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const skip = (page - 1) * limit;
+    const items = filteredParents.slice(skip, skip + limit);
+
+    return {
+      items,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages,
+        hasNextPage: page < totalPages,
+        hasPreviousPage: page > 1,
+      },
+    };
   }
 
   /**

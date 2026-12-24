@@ -276,4 +276,79 @@ describe('ServiceCategoryService', () => {
       expect(res.warning.affectedStaff[0].name).toBe('Maria Stylist');
     });
   });
+
+  describe('getCategoryTree (pagination & backend filters)', () => {
+    const makeRawCat = (idx: number, status: 'active' | 'inactive' = 'active') => ({
+      id: `cat-${idx}`,
+      organizationId: 'org-uuid-1',
+      parentCategoryId: null,
+      name: `Category ${idx}`,
+      slug: `category-${idx}`,
+      description: null,
+      iconKey: 'scissors',
+      displayOrder: idx,
+      status,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      _count: { services: 0 },
+      services: [],
+      serviceCategoryBranchSettings: [],
+      serviceCategoryMedia: [],
+    });
+
+    it('paginates with default limit 10 and returns pagination metadata', async () => {
+      const raw = Array.from({ length: 14 }, (_, idx) => makeRawCat(idx + 1));
+      prisma.sms_serviceCategories.findMany.mockResolvedValueOnce(raw);
+
+      const page1 = await service.getCategoryTree('org-uuid-1', {
+        includeInactive: true,
+      });
+      expect(page1.items).toHaveLength(10);
+      expect(page1.meta).toEqual({
+        total: 14,
+        page: 1,
+        limit: 10,
+        totalPages: 2,
+        hasNextPage: true,
+        hasPreviousPage: false,
+      });
+
+      prisma.sms_serviceCategories.findMany.mockResolvedValueOnce(raw);
+      const page2 = await service.getCategoryTree('org-uuid-1', {
+        includeInactive: true,
+        page: 2,
+        limit: 10,
+      });
+      expect(page2.items).toHaveLength(4);
+      expect(page2.meta).toEqual({
+        total: 14,
+        page: 2,
+        limit: 10,
+        totalPages: 2,
+        hasNextPage: false,
+        hasPreviousPage: true,
+      });
+    });
+
+    it('filters by status and search on the backend before paginating', async () => {
+      const raw = [
+        makeRawCat(1, 'active'),
+        makeRawCat(2, 'inactive'),
+        { ...makeRawCat(3, 'inactive'), name: 'Bridal Spa', slug: 'bridal-spa' },
+      ];
+      prisma.sms_serviceCategories.findMany.mockResolvedValueOnce(raw);
+
+      const res = await service.getCategoryTree('org-uuid-1', {
+        includeInactive: true,
+        status: 'inactive',
+        search: 'bridal',
+        page: 1,
+        limit: 10,
+      });
+
+      expect(res.items).toHaveLength(1);
+      expect(res.items[0].name).toBe('Bridal Spa');
+      expect(res.meta.total).toBe(1);
+    });
+  });
 });

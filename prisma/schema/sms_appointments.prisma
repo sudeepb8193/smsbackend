@@ -1,0 +1,39 @@
+model sms_appointments {
+  id                        String                        @id @default(uuid()) @db.Uuid
+  appointmentCode           String                        @db.VarChar(30)
+  organizationId            String                        @db.Uuid
+  organization              sms_organizations             @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  branchId                  String                        @db.Uuid
+  branch                    sms_branches                  @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  customerId                String                        @db.Uuid
+  customer                  sms_customers                 @relation(fields: [customerId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  appointmentDate           DateTime                      @db.Date
+  startTime                 DateTime
+  endTime                   DateTime
+  bookingSource             sms_appointments_bookingSource
+  notes                     String?                       @db.VarChar(500)
+  status                    sms_appointments_status       @default(pending)
+  checkedInAt               DateTime?
+  isEarlyCheckIn            Boolean                       @default(false)
+  confirmedAt               DateTime?
+  needsResourceReassignment Boolean                       @default(false)
+  outstandingFeeAmount      Decimal?                      @db.Decimal(10, 2)
+  createdById               String?                       @db.Uuid
+  createdBy                 sms_users?                    @relation("AppointmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  createdAt                 DateTime                      @default(now())
+  updatedAt                 DateTime                      @updatedAt
+
+  appointmentServices       sms_appointmentServices[]
+  statusLogs                sms_appointmentStatusLogs[]
+  rescheduleLogs            sms_appointmentRescheduleLogs[]
+  cancellation              sms_appointmentCancellations?
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, appointmentCode])
+  @@index([organizationId, branchId, appointmentDate, status])
+  @@index([organizationId, customerId, appointmentDate])
+  @@index([organizationId, branchId, status, startTime])
+  @@index([organizationId, needsResourceReassignment])
+  @@index([status, startTime])
+  @@map("sms_appointments")
+}

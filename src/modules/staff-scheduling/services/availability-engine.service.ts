@@ -22,6 +22,7 @@ import {
   generateSlots,
   TimeInterval,
 } from '../utils/time-range.util';
+import { utcToLocalComponents } from '../../appointments/utils/appointment-timezone.util';
 import { SchedulingAccessHelper } from '../utils/scheduling-access.util';
 
 export interface StaffAvailabilityResult {
@@ -301,29 +302,49 @@ export class AvailabilityEngineService {
       }
     }
 
-    // 7. Check Existing Confirmed Appointments (Module 18)
+    // 7. Check Existing Confirmed Appointments (Module 18) via sms_appointmentServices
     const appointmentIntervals: TimeInterval[] = [];
-    try {
-      if ((this.prisma as any).sms_appointments) {
-        const appointments = await (this.prisma as any).sms_appointments.findMany({
-          where: {
-            staffId,
+    if (this.prisma.sms_appointmentServices) {
+      const orgSettings = this.prisma.sms_organizationSettings
+        ? await this.prisma.sms_organizationSettings.findUnique({
+            where: { organizationId },
+            select: { timezone: true },
+          })
+        : null;
+      const timezone = orgSettings?.timezone || 'Asia/Kolkata';
+
+      const appointmentLines = await this.prisma.sms_appointmentServices.findMany({
+        where: {
+          organizationId,
+          staffId,
+          isActiveBooking: true,
+          appointment: {
             branchId: targetBranchId,
             appointmentDate: targetDate,
-            status: { in: ['confirmed', 'in_progress', 'scheduled'] },
+            status: { in: ['pending', 'confirmed', 'checked_in', 'in_progress'] },
           },
+        },
+        select: {
+          scheduledStartTime: true,
+          scheduledEndTime: true,
+          appointment: {
+            select: {
+              id: true,
+              appointmentCode: true,
+            },
+          },
+        },
+      });
+      for (const line of appointmentLines) {
+        const startLocal = utcToLocalComponents(line.scheduledStartTime, timezone);
+        const endLocal = utcToLocalComponents(line.scheduledEndTime, timezone);
+        appointmentIntervals.push({
+          start: startLocal.timeStr,
+          end: endLocal.timeStr,
+          label: `Appointment ${line.appointment.appointmentCode}`,
+          source: 'appointment',
         });
-        for (const appt of appointments) {
-          appointmentIntervals.push({
-            start: formatTime(appt.startTime)!,
-            end: formatTime(appt.endTime)!,
-            label: `Appointment #${appt.id.substring(0, 8)}`,
-            source: 'appointment',
-          });
-        }
       }
-    } catch {
-      // Appointments table not yet modeled
     }
 
     // 8. Math Interval Subtraction: working - (breaks + blocked + leave + appointments)

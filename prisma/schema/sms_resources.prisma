@@ -18,6 +18,7 @@ model sms_resources {
 
   resourceBlockedTime       sms_resourceBlockedTime[]
   resourceMaintenanceLogs   sms_resourceMaintenanceLogs[]
+  appointmentResourceBookings sms_appointmentResourceBookings[]
 
   @@unique([branchId, label])
   @@index([branchId, resourceTypeId, status])

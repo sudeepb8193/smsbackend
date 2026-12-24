@@ -1,9 +1,12 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service';
-import { formatDate, formatTime, timeToMinutes } from '../../staff-scheduling/utils/time-range.util';
+import { formatDate, timeToMinutes } from '../../staff-scheduling/utils/time-range.util';
+import { utcToLocalComponents } from '../../appointments/utils/appointment-timezone.util';
 
 export interface ResourceAppointmentConflict {
   appointmentId: string;
+  appointmentCode?: string;
   appointmentDate: string;
   startTime: string;
   endTime: string;
@@ -12,21 +15,34 @@ export interface ResourceAppointmentConflict {
   serviceName?: string | null;
 }
 
+export interface MaintenanceFlaggedAppointment {
+  appointmentId: string;
+  appointmentCode: string;
+  appointmentDate: string;
+  startTime: string;
+  endTime: string;
+  resourceBookingId: string;
+}
+
 /**
  * Clean integration boundary for Module 18 (Appointment Management).
- * Safely checks `sms_appointments` when present in the schema/database and allows
- * deterministic testing via dependency injection before Module 18 is rolled out.
+ * Queries `sms_appointmentResourceBookings` joined through `sms_appointmentServices` -> `sms_appointments`.
  */
 @Injectable()
 export class AppointmentConflictAdapter {
   constructor(private readonly prisma: PrismaService) {}
 
-  private getAppointmentsDelegate(): any {
-    return (this.prisma as any).sms_appointments || null;
+  private async resolveOrgTimezone(organizationId: string): Promise<string> {
+    if (!this.prisma.sms_organizationSettings) return 'Asia/Kolkata';
+    const settings = await this.prisma.sms_organizationSettings.findUnique({
+      where: { organizationId },
+      select: { timezone: true },
+    });
+    return settings?.timezone || 'Asia/Kolkata';
   }
 
   /**
-   * Finds confirmed/scheduled/in_progress appointments overlapping a block window or future date.
+   * Finds active future or date-scoped resource bookings overlapping a block window or future date.
    */
   async findConflictingAppointmentsForResource(params: {
     organizationId: string;
@@ -37,106 +53,103 @@ export class AppointmentConflictAdapter {
     endTimeMin?: number;
     futureOnly?: boolean;
   }): Promise<ResourceAppointmentConflict[]> {
-    const delegate = this.getAppointmentsDelegate();
-    if (!delegate) {
+    if (!this.prisma.sms_appointmentResourceBookings) {
       return [];
     }
 
-    try {
-      const where: any = {
+    const timezone = await this.resolveOrgTimezone(params.organizationId);
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+
+    const rows = await this.prisma.sms_appointmentResourceBookings.findMany({
+      where: {
         organizationId: params.organizationId,
         branchId: params.branchId,
-        status: { in: ['scheduled', 'confirmed', 'in_progress', 'SCHEDULED', 'CONFIRMED', 'IN_PROGRESS'] },
-        OR: [
-          { resourceId: params.resourceId },
-          {
-            appointmentResources: {
-              some: { resourceId: params.resourceId },
-            },
+        resourceId: params.resourceId,
+        isActiveBooking: true,
+        isReleased: false,
+        appointmentService: {
+          isActiveBooking: true,
+          appointment: {
+            status: { in: ['pending', 'confirmed', 'checked_in', 'in_progress'] },
+            ...(params.futureOnly
+              ? { appointmentDate: { gte: today } }
+              : params.date
+              ? { appointmentDate: params.date }
+              : {}),
           },
-        ],
-      };
-
-      if (params.futureOnly) {
-        const today = new Date();
-        today.setUTCHours(0, 0, 0, 0);
-        where.appointmentDate = { gte: today };
-      } else if (params.date) {
-        where.appointmentDate = params.date;
-      }
-
-      const rows: any[] = await delegate.findMany({
-        where,
-        include: {
-          customer: { select: { fullName: true } },
-          service: { select: { name: true } },
         },
-      });
-
-      const conflicts: ResourceAppointmentConflict[] = [];
-      for (const appt of rows) {
-        const apptStartStr = formatTime(appt.startTime) || '00:00';
-        const apptEndStr = formatTime(appt.endTime) || '23:59';
-        const apptStartMin = timeToMinutes(apptStartStr);
-        const apptEndMin = timeToMinutes(apptEndStr);
-
-        if (
-          params.startTimeMin !== undefined &&
-          params.endTimeMin !== undefined &&
-          !(params.startTimeMin < apptEndMin && params.endTimeMin > apptStartMin)
-        ) {
-          continue;
-        }
-
-        conflicts.push({
-          appointmentId: appt.id,
-          appointmentDate: formatDate(appt.appointmentDate),
-          startTime: apptStartStr,
-          endTime: apptEndStr,
-          status: appt.status,
-          customerName: appt.customer?.fullName || null,
-          serviceName: appt.service?.name || null,
-        });
-      }
-
-      return conflicts;
-    } catch {
-      return [];
-    }
-  }
-
-  /**
-   * Returns true if any historical appointment records reference this physical resource.
-   */
-  async hasHistoricalBookings(organizationId: string, resourceId: string): Promise<boolean> {
-    const delegate = this.getAppointmentsDelegate();
-    if (!delegate) {
-      return false;
-    }
-
-    try {
-      const existing = await delegate.findFirst({
-        where: {
-          organizationId,
-          OR: [
-            { resourceId },
-            {
-              appointmentResources: {
-                some: { resourceId },
+      },
+      select: {
+        startTime: true,
+        endTime: true,
+        appointmentService: {
+          select: {
+            service: { select: { name: true } },
+            appointment: {
+              select: {
+                id: true,
+                appointmentCode: true,
+                appointmentDate: true,
+                status: true,
+                customer: { select: { fullName: true } },
               },
             },
-          ],
+          },
         },
-        select: { id: true },
+      },
+    });
+
+    const conflicts: ResourceAppointmentConflict[] = [];
+    for (const row of rows) {
+      const startLocal = utcToLocalComponents(row.startTime, timezone);
+      const endLocal = utcToLocalComponents(row.endTime, timezone);
+      const apptStartMin = timeToMinutes(startLocal.timeStr);
+      const apptEndMin = timeToMinutes(endLocal.timeStr);
+
+      if (
+        params.startTimeMin !== undefined &&
+        params.endTimeMin !== undefined &&
+        !(params.startTimeMin < apptEndMin && params.endTimeMin > apptStartMin)
+      ) {
+        continue;
+      }
+
+      conflicts.push({
+        appointmentId: row.appointmentService.appointment.id,
+        appointmentCode: row.appointmentService.appointment.appointmentCode,
+        appointmentDate: formatDate(row.appointmentService.appointment.appointmentDate),
+        startTime: startLocal.timeStr,
+        endTime: endLocal.timeStr,
+        status: row.appointmentService.appointment.status,
+        customerName: row.appointmentService.appointment.customer?.fullName || null,
+        serviceName: row.appointmentService.service?.name || null,
       });
-      return Boolean(existing);
-    } catch {
-      return false;
     }
+
+    return conflicts;
   }
 
   /**
-   * Returns active/confirmed appointment intervals on a given date for availability calculations.
+   * Returns true if any historical resource booking records reference this physical resource.
+   */
+  async hasHistoricalBookings(organizationId: string, resourceId: string): Promise<boolean> {
+    if (!this.prisma.sms_appointmentResourceBookings) {
+      return false;
+    }
+
+    const existing = await this.prisma.sms_appointmentResourceBookings.findFirst({
+      where: {
+        organizationId,
+        resourceId,
+      },
+      select: { id: true },
+    });
+    return Boolean(existing);
+  }
+
+  /**
+   * Returns active/confirmed resource booking intervals on a given date for availability calculations.
    */
   async getConfirmedAppointmentsForDate(
     organizationId: string,
@@ -144,55 +157,132 @@ export class AppointmentConflictAdapter {
     date: Date,
     resourceIds?: string[],
   ): Promise<Array<{ resourceId: string; startMin: number; endMin: number; appointmentId: string }>> {
-    const delegate = this.getAppointmentsDelegate();
-    if (!delegate) {
+    if (!this.prisma.sms_appointmentResourceBookings) {
       return [];
     }
 
-    try {
-      const where: any = {
+    const timezone = await this.resolveOrgTimezone(organizationId);
+
+    const rows = await this.prisma.sms_appointmentResourceBookings.findMany({
+      where: {
         organizationId,
         branchId,
-        appointmentDate: date,
-        status: { in: ['scheduled', 'confirmed', 'in_progress', 'SCHEDULED', 'CONFIRMED', 'IN_PROGRESS'] },
-      };
-
-      if (resourceIds && resourceIds.length > 0) {
-        where.OR = [
-          { resourceId: { in: resourceIds } },
-          { appointmentResources: { some: { resourceId: { in: resourceIds } } } },
-        ];
-      }
-
-      const rows: any[] = await delegate.findMany({
-        where,
-        select: {
-          id: true,
-          resourceId: true,
-          startTime: true,
-          endTime: true,
-          appointmentResources: { select: { resourceId: true } },
+        isActiveBooking: true,
+        isReleased: false,
+        ...(resourceIds && resourceIds.length > 0
+          ? { resourceId: { in: resourceIds } }
+          : {}),
+        appointmentService: {
+          isActiveBooking: true,
+          appointment: {
+            appointmentDate: date,
+            status: { in: ['pending', 'confirmed', 'checked_in', 'in_progress'] },
+          },
         },
-      });
+      },
+      select: {
+        resourceId: true,
+        startTime: true,
+        endTime: true,
+        appointmentService: {
+          select: {
+            appointmentId: true,
+          },
+        },
+      },
+    });
 
-      const results: Array<{ resourceId: string; startMin: number; endMin: number; appointmentId: string }> = [];
-      for (const row of rows) {
-        const startMin = timeToMinutes(formatTime(row.startTime));
-        const endMin = timeToMinutes(formatTime(row.endTime));
-        if (row.resourceId) {
-          results.push({ resourceId: row.resourceId, startMin, endMin, appointmentId: row.id });
-        }
-        if (Array.isArray(row.appointmentResources)) {
-          for (const ar of row.appointmentResources) {
-            if (ar.resourceId && ar.resourceId !== row.resourceId) {
-              results.push({ resourceId: ar.resourceId, startMin, endMin, appointmentId: row.id });
-            }
-          }
-        }
-      }
-      return results;
-    } catch {
+    return rows.map((row) => {
+      const startLocal = utcToLocalComponents(row.startTime, timezone);
+      const endLocal = utcToLocalComponents(row.endTime, timezone);
+      return {
+        resourceId: row.resourceId,
+        startMin: timeToMinutes(startLocal.timeStr),
+        endMin: timeToMinutes(endLocal.timeStr),
+        appointmentId: row.appointmentService.appointmentId,
+      };
+    });
+  }
+
+  /**
+   * Task 18.4: Flags active future appointments referencing a resource that just entered Under Maintenance
+   * so Branch Managers can reassign them rather than silently leaving unusable reservations.
+   */
+  async flagAffectedBookingsForMaintenanceInTx(
+    tx: Prisma.TransactionClient,
+    params: {
+      organizationId: string;
+      branchId: string;
+      resourceId: string;
+    },
+  ): Promise<MaintenanceFlaggedAppointment[]> {
+    if (!tx.sms_appointmentResourceBookings) {
       return [];
     }
+
+    const now = new Date();
+    const timezone = await this.resolveOrgTimezone(params.organizationId);
+
+    const affectedBookings = await tx.sms_appointmentResourceBookings.findMany({
+      where: {
+        organizationId: params.organizationId,
+        branchId: params.branchId,
+        resourceId: params.resourceId,
+        isActiveBooking: true,
+        isReleased: false,
+        endTime: { gt: now },
+        appointmentService: {
+          isActiveBooking: true,
+          appointment: {
+            status: { in: ['pending', 'confirmed', 'checked_in', 'in_progress'] },
+          },
+        },
+      },
+      select: {
+        id: true,
+        startTime: true,
+        endTime: true,
+        appointmentService: {
+          select: {
+            appointment: {
+              select: {
+                id: true,
+                appointmentCode: true,
+                appointmentDate: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (affectedBookings.length === 0) {
+      return [];
+    }
+
+    const bookingIds = affectedBookings.map((b) => b.id);
+    const appointmentIds = Array.from(
+      new Set(affectedBookings.map((b) => b.appointmentService.appointment.id)),
+    );
+
+    await Promise.all([
+      tx.sms_appointmentResourceBookings.updateMany({
+        where: { id: { in: bookingIds } },
+        data: { needsReassignment: true },
+      }),
+      tx.sms_appointments.updateMany({
+        where: { id: { in: appointmentIds } },
+        data: { needsResourceReassignment: true },
+      }),
+    ]);
+
+    return affectedBookings.map((b) => ({
+      appointmentId: b.appointmentService.appointment.id,
+      appointmentCode: b.appointmentService.appointment.appointmentCode,
+      appointmentDate: formatDate(b.appointmentService.appointment.appointmentDate),
+      startTime: utcToLocalComponents(b.startTime, timezone).timeStr,
+      endTime: utcToLocalComponents(b.endTime, timezone).timeStr,
+      resourceBookingId: b.id,
+    }));
   }
 }

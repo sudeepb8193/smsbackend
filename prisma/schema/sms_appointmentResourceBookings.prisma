@@ -1,0 +1,24 @@
+model sms_appointmentResourceBookings {
+  id                   String                  @id @default(uuid()) @db.Uuid
+  organizationId       String                  @db.Uuid
+  organization         sms_organizations       @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  branchId             String                  @db.Uuid
+  branch               sms_branches            @relation(fields: [branchId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  appointmentServiceId String                  @db.Uuid
+  appointmentService   sms_appointmentServices @relation(fields: [appointmentServiceId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Cascade)
+  resourceId           String                  @db.Uuid
+  resource             sms_resources           @relation(fields: [resourceId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  startTime            DateTime
+  endTime              DateTime
+  isActiveBooking      Boolean                 @default(true)
+  isReleased           Boolean                 @default(false)
+  needsReassignment    Boolean                 @default(false)
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
+
+  @@index([organizationId, resourceId, startTime, endTime])
+  @@index([appointmentServiceId])
+  @@index([organizationId, branchId, needsReassignment])
+  @@index([resourceId, isActiveBooking, startTime, endTime])
+  @@map("sms_appointmentResourceBookings")
+}

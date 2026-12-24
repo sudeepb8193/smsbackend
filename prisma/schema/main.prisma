@@ -553,3 +553,41 @@ enum sms_leadStatusLogs_lostReasonCategory {
   unresponsive
   other
 }
+
+// ---- Module 18: Appointment Management ----
+enum sms_appointments_bookingSource {
+  online_portal
+  walk_in
+  phone
+  staff_booked
+}
+
+enum sms_appointments_status {
+  pending
+  confirmed
+  checked_in
+  in_progress
+  completed
+  cancelled
+  no_show
+}
+
+enum sms_appointmentServices_status {
+  scheduled
+  in_progress
+  completed
+  skipped
+}
+
+enum sms_appointmentCancellations_reason {
+  customer_request
+  staff_unavailable
+  no_show
+  duplicate_booking
+  other
+}
+
+enum sms_organizationSettings_appointmentConfirmationMode {
+  auto
+  explicit_customer
+}

@@ -18,6 +18,11 @@ model sms_organizationSettings {
 
   fiscalYearStartMonth  Int               @default(4) @db.SmallInt
   customerCodeSeq       Int               @default(0)
+  appointmentCodeSeq    Int               @default(0)
+  appointmentCodeYear   Int               @default(0)
+  appointmentConfirmationMode sms_organizationSettings_appointmentConfirmationMode @default(auto)
+  noShowRiskWindowDays  Int               @default(90) @db.SmallInt
+  noShowRiskThreshold   Int               @default(2) @db.SmallInt
   crmVipSpendThreshold  Decimal?          @db.Decimal(12, 2)
   leadAutoAssignEnabled Boolean           @default(false)
   leadWebhookSecret     String?           @db.VarChar(120)

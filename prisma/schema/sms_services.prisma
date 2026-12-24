@@ -34,6 +34,7 @@ model sms_services {
   addonServiceMappings          sms_addonServiceMappings[]
   customerFavorites             sms_customerFavorites[]
   leads                         sms_leads[]
+  appointmentServices           sms_appointmentServices[]
 
   @@unique([id, organizationId])
   @@unique([organizationId, slug])
