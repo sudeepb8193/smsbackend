@@ -1,0 +1,30 @@
+model sms_appointmentServices {
+  id                      String                        @id @default(uuid()) @db.Uuid
+  organizationId          String                        @db.Uuid
+  organization            sms_organizations             @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  appointmentId           String                        @db.Uuid
+  appointment             sms_appointments              @relation(fields: [appointmentId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Cascade)
+  serviceId               String                        @db.Uuid
+  service                 sms_services                  @relation(fields: [serviceId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  staffId                 String?                       @db.Uuid
+  staff                   sms_staff?                    @relation(fields: [staffId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  scheduledStartTime      DateTime
+  scheduledEndTime        DateTime
+  durationMinutesSnapshot Int                           @db.SmallInt
+  priceAmountSnapshot     Decimal                       @db.Decimal(10, 2)
+  sequenceOrder           Int                           @default(1) @db.SmallInt
+  status                  sms_appointmentServices_status @default(scheduled)
+  isActiveBooking         Boolean                       @default(true)
+  packageUsageLogId       String?                       @db.Uuid
+  createdAt               DateTime                      @default(now())
+  updatedAt               DateTime                      @updatedAt
+
+  appointmentServiceAddons sms_appointmentServiceAddons[]
+  resourceBookings         sms_appointmentResourceBookings[]
+
+  @@unique([id, organizationId])
+  @@index([appointmentId, sequenceOrder])
+  @@index([organizationId, staffId, scheduledStartTime, scheduledEndTime])
+  @@index([organizationId, staffId, isActiveBooking, scheduledStartTime])
+  @@map("sms_appointmentServices")
+}

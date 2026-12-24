@@ -1,0 +1,18 @@
+model sms_appointmentServiceAddons {
+  id                      String                  @id @default(uuid()) @db.Uuid
+  organizationId          String                  @db.Uuid
+  organization            sms_organizations       @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  appointmentServiceId    String                  @db.Uuid
+  appointmentService      sms_appointmentServices @relation(fields: [appointmentServiceId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Cascade)
+  addonId                 String                  @db.Uuid
+  addon                   sms_addons              @relation(fields: [addonId, organizationId], references: [id, organizationId], onDelete: Restrict, onUpdate: Cascade)
+  addonTypeSnapshot       sms_addons_addonType
+  quantity                Int                     @default(1) @db.SmallInt
+  priceAmountSnapshot     Decimal                 @db.Decimal(10, 2)
+  durationMinutesSnapshot Int                     @default(0) @db.SmallInt
+  createdAt               DateTime                @default(now())
+
+  @@index([appointmentServiceId])
+  @@index([organizationId, addonId])
+  @@map("sms_appointmentServiceAddons")
+}

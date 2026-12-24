@@ -118,6 +118,13 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'appointments.edit',
       'appointments.delete',
       'appointments.approve',
+      'appointments.update',
+      'appointments.cancel',
+      'appointments.reschedule',
+      'appointments.check_in',
+      'appointments.no_show',
+      'appointments.manage',
+      'appointments.waive_fee',
       // Module 11: Service Management
       'services.view',
       'services.create',
@@ -196,6 +203,12 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'appointments.view',
       'appointments.create',
       'appointments.edit',
+      'appointments.update',
+      'appointments.cancel',
+      'appointments.reschedule',
+      'appointments.check_in',
+      'appointments.no_show',
+      'appointments.waive_fee',
       'customers.view',
       'customers.create',
       'customers.update',
@@ -259,6 +272,8 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
     defaultScope: sms_rolePermissions_scope.own_branch,
     permissionKeys: [
       'appointments.view',
+      'appointments.view_own',
+      'appointments.update',
       'customers.view',
       // Module 16: Customer CRM (Service Staff: operational timeline + view favorites only)
       'customer_crm.timeline_view',
@@ -412,7 +427,10 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
     defaultScope: sms_rolePermissions_scope.own_branch,
     permissionKeys: [
       'appointments.view',
+      'appointments.view_own',
       'appointments.create',
+      'appointments.reschedule',
+      'appointments.cancel',
       'services.view',
       // Module 12: Customer portal self-service view ONLY
       'service_packages.customer_view',
@@ -424,6 +442,11 @@ export const PREDEFINED_SYSTEM_ROLES: PredefinedRoleConfig[] = [
       'customer_crm.customer_update',
     ],
     permissionScopes: {
+      'appointments.view': sms_rolePermissions_scope.all_branches,
+      'appointments.view_own': sms_rolePermissions_scope.all_branches,
+      'appointments.create': sms_rolePermissions_scope.all_branches,
+      'appointments.reschedule': sms_rolePermissions_scope.all_branches,
+      'appointments.cancel': sms_rolePermissions_scope.all_branches,
       'service_packages.customer_view': sms_rolePermissions_scope.all_branches,
       'customers.customer_view': sms_rolePermissions_scope.all_branches,
       'customers.customer_update': sms_rolePermissions_scope.all_branches,
@@ -521,7 +544,9 @@ export async function seedOrganizationSystemRoles(
           p.moduleCode === 'customer-crm' ||
           p.moduleCode === 'customer_crm' ||
           p.moduleCode === 'leads' ||
-          p.moduleCode === 'lead',
+          p.moduleCode === 'lead' ||
+          p.moduleCode === 'appointments' ||
+          p.moduleCode === 'appointment',
       )
       .map((p) => p.id);
 

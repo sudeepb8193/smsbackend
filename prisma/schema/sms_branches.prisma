@@ -47,6 +47,8 @@ model sms_branches {
   customerPreferencesBranch  sms_customerPreferences[]
   timelineEvents             sms_customerTimelineEvents[]
   leads                      sms_leads[]
+  appointments               sms_appointments[]
+  appointmentResourceBookings sms_appointmentResourceBookings[]
 
   @@unique([id, organizationId])
   @@index([organizationId])

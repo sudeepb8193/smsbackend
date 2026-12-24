@@ -91,6 +91,11 @@ model sms_users {
   leadAssignmentsMade        sms_leadAssignments[]      @relation("LeadAssignedBy")
   leadFollowUpsPerformed     sms_leadFollowUps[]        @relation("LeadFollowUpPerformedBy")
   leadStatusLogsChanged      sms_leadStatusLogs[]       @relation("LeadStatusChangedBy")
+  appointmentsCreated        sms_appointments[]         @relation("AppointmentCreatedBy")
+  appointmentStatusChanges   sms_appointmentStatusLogs[] @relation("AppointmentStatusChangedBy")
+  appointmentReschedules     sms_appointmentRescheduleLogs[] @relation("AppointmentRescheduledBy")
+  appointmentCancellations   sms_appointmentCancellations[] @relation("AppointmentCancelledBy")
+  appointmentFeeWaivers      sms_appointmentCancellations[] @relation("AppointmentFeeWaivedBy")
 
   @@index([organizationId, email])
   @@index([organizationId, phoneNumber])

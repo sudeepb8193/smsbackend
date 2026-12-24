@@ -1,0 +1,17 @@
+model sms_appointmentStatusLogs {
+  id             String                   @id @default(uuid()) @db.Uuid
+  organizationId String                   @db.Uuid
+  organization   sms_organizations        @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  appointmentId  String                   @db.Uuid
+  appointment    sms_appointments         @relation(fields: [appointmentId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Cascade)
+  fromStatus     sms_appointments_status?
+  toStatus       sms_appointments_status
+  changedById    String?                  @db.Uuid
+  changedBy      sms_users?               @relation("AppointmentStatusChangedBy", fields: [changedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  note           String?                  @db.VarChar(255)
+  changedAt      DateTime                 @default(now())
+
+  @@index([appointmentId, changedAt])
+  @@index([organizationId, changedAt])
+  @@map("sms_appointmentStatusLogs")
+}

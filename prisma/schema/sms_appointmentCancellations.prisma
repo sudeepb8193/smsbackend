@@ -1,0 +1,25 @@
+model sms_appointmentCancellations {
+  id                    String                              @id @default(uuid()) @db.Uuid
+  organizationId        String                              @db.Uuid
+  organization          sms_organizations                   @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  appointmentId         String                              @unique @db.Uuid
+  appointment           sms_appointments                    @relation(fields: [appointmentId, organizationId], references: [id, organizationId], onDelete: Cascade, onUpdate: Cascade)
+  cancelledById         String?                             @db.Uuid
+  cancelledBy           sms_users?                          @relation("AppointmentCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  cancellationReason    sms_appointmentCancellations_reason
+  cancellationNotes     String?                             @db.VarChar(255)
+  isNoShow              Boolean                             @default(false)
+  cancellationFeeAmount Decimal?                            @db.Decimal(10, 2)
+  feeOutstanding        Boolean                             @default(false)
+  feeWaived             Boolean                             @default(false)
+  feeWaivedById         String?                             @db.Uuid
+  feeWaivedBy           sms_users?                          @relation("AppointmentFeeWaivedBy", fields: [feeWaivedById], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  feeWaiveReason        String?                             @db.VarChar(255)
+  cancelledAt           DateTime                            @default(now())
+
+  @@unique([appointmentId, organizationId])
+  @@index([isNoShow])
+  @@index([cancelledAt])
+  @@index([organizationId, cancelledAt])
+  @@map("sms_appointmentCancellations")
+}

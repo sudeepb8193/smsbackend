@@ -14,6 +14,7 @@ import { AuthenticatedUser } from '../../../common/decorators/current-user.decor
 import { createPaginatedResponse } from '../../../common/utils/pagination.util';
 import { EffectivePermissionResolverService } from '../../role-permission/services/effective-permission-resolver.service';
 import { formatDate, parseDateOnly } from '../../staff-scheduling/utils/time-range.util';
+import { AppointmentConflictAdapter } from '../adapters/appointment-conflict.adapter';
 import {
   CreateMaintenanceLogDto,
   QueryMaintenanceLogDto,
@@ -28,6 +29,8 @@ export class ResourceMaintenanceService {
     private readonly prisma: PrismaService,
     @Optional()
     private readonly permissionResolver?: EffectivePermissionResolverService,
+    @Optional()
+    private readonly appointmentConflictAdapter?: AppointmentConflictAdapter,
   ) {}
 
   private serializeMaintenance(log: any) {
@@ -343,6 +346,7 @@ export class ResourceMaintenanceService {
       });
 
       let resourceStatusUpdatedTo: sms_resources_status | null = null;
+      let flaggedAppointments: any[] = [];
       if (
         dto.setResourceUnderMaintenance &&
         nextStatus !== sms_resourceMaintenanceLogs_status.completed &&
@@ -354,6 +358,17 @@ export class ResourceMaintenanceService {
         });
         resourceStatusUpdatedTo = sms_resources_status.under_maintenance;
         created.resource.status = sms_resources_status.under_maintenance;
+        if (this.appointmentConflictAdapter) {
+          flaggedAppointments =
+            await this.appointmentConflictAdapter.flagAffectedBookingsForMaintenanceInTx(
+              tx,
+              {
+                organizationId,
+                branchId: resource.branchId,
+                resourceId: resource.id,
+              },
+            );
+        }
       } else if (
         nextStatus === sms_resourceMaintenanceLogs_status.completed &&
         dto.reactivateResource === true &&
@@ -374,7 +389,12 @@ export class ResourceMaintenanceService {
           user.id,
           'RESOURCE_STATUS_CHANGED',
           { id: resource.id, status: resource.status },
-          { id: resource.id, status: resourceStatusUpdatedTo, maintenanceLogId: created.id },
+          {
+            id: resource.id,
+            status: resourceStatusUpdatedTo,
+            maintenanceLogId: created.id,
+            flaggedAppointmentsCount: flaggedAppointments.length,
+          },
           ipAddress,
         );
       }
@@ -398,6 +418,8 @@ export class ResourceMaintenanceService {
         maintenanceLog: this.serializeMaintenance(created),
         resourceStatusUpdatedTo,
         requiresReactivationConfirmation,
+        flaggedAppointmentsCount: flaggedAppointments.length,
+        flaggedAppointments,
       };
     });
 
@@ -503,6 +525,7 @@ export class ResourceMaintenanceService {
       });
 
       let resourceStatusUpdatedTo: sms_resources_status | null = null;
+      let flaggedAppointments: any[] = [];
       if (
         dto.setResourceUnderMaintenance &&
         nextStatus !== sms_resourceMaintenanceLogs_status.completed &&
@@ -514,6 +537,17 @@ export class ResourceMaintenanceService {
         });
         resourceStatusUpdatedTo = sms_resources_status.under_maintenance;
         updated.resource.status = sms_resources_status.under_maintenance;
+        if (this.appointmentConflictAdapter) {
+          flaggedAppointments =
+            await this.appointmentConflictAdapter.flagAffectedBookingsForMaintenanceInTx(
+              tx,
+              {
+                organizationId,
+                branchId: existing.resource.branchId,
+                resourceId: existing.resourceId,
+              },
+            );
+        }
       } else if (
         nextStatus === sms_resourceMaintenanceLogs_status.completed &&
         dto.reactivateResource === true &&
@@ -534,7 +568,12 @@ export class ResourceMaintenanceService {
           user.id,
           'RESOURCE_STATUS_CHANGED',
           { id: existing.resourceId, status: existing.resource.status },
-          { id: existing.resourceId, status: resourceStatusUpdatedTo, maintenanceLogId: id },
+          {
+            id: existing.resourceId,
+            status: resourceStatusUpdatedTo,
+            maintenanceLogId: id,
+            flaggedAppointmentsCount: flaggedAppointments.length,
+          },
           ipAddress,
         );
       }
@@ -561,6 +600,8 @@ export class ResourceMaintenanceService {
         maintenanceLog: this.serializeMaintenance(updated),
         resourceStatusUpdatedTo,
         requiresReactivationConfirmation,
+        flaggedAppointmentsCount: flaggedAppointments.length,
+        flaggedAppointments,
       };
     });
 

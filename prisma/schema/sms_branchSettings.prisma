@@ -11,6 +11,10 @@ model sms_branchSettings {
   membershipSalesEnabled        Boolean  @default(true)
   onlinePaymentsEnabled         Boolean  @default(true)
   cancellationPolicyText        String?  @db.Text
+  rescheduleCutoffMinutes       Int      @default(120) @db.SmallInt
+  cancellationCutoffMinutes     Int      @default(120) @db.SmallInt
+  cancellationFeeAmount         Decimal? @db.Decimal(10, 2)
+  noShowGracePeriodMinutes      Int      @default(15) @db.SmallInt
   noShowFeeAmount               Decimal? @db.Decimal(10, 2)
   taxRateOverridePercentage     Decimal? @db.Decimal(5, 2)
   createdAt                     DateTime @default(now())

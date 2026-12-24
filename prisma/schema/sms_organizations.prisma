@@ -62,6 +62,13 @@ model sms_organizations {
   crmScheduledJobRuns         sms_crmScheduledJobRuns[]
   m12RefundBackfillQuarantines sms_m12RefundBackfillQuarantine[]
   leads                       sms_leads[]
+  appointments                sms_appointments[]
+  appointmentServices         sms_appointmentServices[]
+  appointmentServiceAddons    sms_appointmentServiceAddons[]
+  appointmentResourceBookings sms_appointmentResourceBookings[]
+  appointmentStatusLogs       sms_appointmentStatusLogs[]
+  appointmentRescheduleLogs   sms_appointmentRescheduleLogs[]
+  appointmentCancellations    sms_appointmentCancellations[]
 
   @@index([status])
   @@index([code])

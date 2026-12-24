@@ -38,6 +38,7 @@ model sms_customers {
   segmentMemberships       sms_customerSegmentMemberships[]
   lifetimeMetrics          sms_customerLifetimeMetrics?
   leadConversionLogs       sms_leadStatusLogs[]
+  appointments             sms_appointments[]
 
   @@unique([id, organizationId])
   @@unique([organizationId, customerCode])

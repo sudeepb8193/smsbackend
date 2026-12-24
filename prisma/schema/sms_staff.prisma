@@ -43,6 +43,7 @@ model sms_staff {
   customerPackageUsageLogs       sms_customerPackageUsageLogs[]
   customerFavorites              sms_customerFavorites[]
   leadAssignments                sms_leadAssignments[]
+  appointmentServices            sms_appointmentServices[]
 
   @@unique([id, organizationId])
   @@index([homeBranchId, employmentStatus])
